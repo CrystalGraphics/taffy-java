@@ -1,4 +1,4 @@
-# The public API of com.crystalgui:taffy:1.0.0 as last released. Written by apiDump; apiCheck fails on a removal.
+# The public API of com.crystalgui:taffy:0.0.1 as last released. Written by apiDump; apiCheck fails on a removal.
 dev/vfyjxf/taffy/collection/FloatArrayList
   access public,final
   extends java/lang/Object
