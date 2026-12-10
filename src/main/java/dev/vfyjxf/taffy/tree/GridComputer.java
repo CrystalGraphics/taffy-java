@@ -2134,7 +2134,7 @@ public class GridComputer {
             numColumns, numRows, items, colCounts, expandedCols, null);
     }
 
-    /** CrystalGUI: column {@code i}'s sizing function, an implicit one from {@code grid-auto-columns}; null is auto. */
+    /** CrystalGUI: track {@code i}'s sizing function, an implicit one from {@code grid-auto-columns} or rows; null is auto. */
     private static TrackSizingFunction columnTrack(int i, int explicitStart, int explicitEnd,
                                                    List<TrackSizingFunction> template, List<TrackSizingFunction> auto) {
         if (i >= explicitStart && i < explicitEnd && template != null && i - explicitStart < template.size()) {
@@ -3800,13 +3800,22 @@ public class GridComputer {
             float freeSpace = availableHeight - totalUsed;
 
             // Step 3: Distribute free space equally among auto tracks (only if positive)
-            float extraPerAutoTrack = freeSpace > 0 ? freeSpace / autoCount : 0f;
+            // CrystalGUI: CSS stretches only a track whose maximum is auto, never a min-content or max-content one
+            boolean[] stretches = new boolean[sizes.size()];
+            int stretching = 0;
+            for (int i = 0; i < sizes.size(); i++) {
+                TrackSizingFunction track = columnTrack(i, explicitStart, explicitEnd, expandedRows, autoRows);
+                stretches[i] = Float.isNaN(sizes.getFloat(i)) && (track == null || track.isAuto()
+                    || track.isMinmax() && track.getMaxFunc() != null && track.getMaxFunc().isAuto());
+                if (stretches[i]) stretching++;
+            }
+            float extraPerAutoTrack = freeSpace > 0 && stretching > 0 ? freeSpace / stretching : 0f;
 
             // Step 4: Set auto track sizes = content size + extra space
             for (int i = 0; i < sizes.size(); i++) {
                 if (Float.isNaN(sizes.getFloat(i))) {
                     float contentSize = autoContentSizes.getFloat(i);
-                    sizes.set(i, contentSize + extraPerAutoTrack);
+                    sizes.set(i, contentSize + (stretches[i] ? extraPerAutoTrack : 0f));
                 }
             }
         } else if (autoCount > 0) {
