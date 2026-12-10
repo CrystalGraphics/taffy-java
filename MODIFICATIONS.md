@@ -232,9 +232,15 @@ Min-content, fit-content and the cross axis are unchanged.
 - **`FlexboxComputer.determineContainerMainSize`** multiplies by the shrink factor it divided by. With `flex-shrink: 0`
   a negative margin was multiplied by the item's own size, collapsing the container.
 
+- **Implicit grid columns** take their sizing function from `grid-auto-columns` when stretching.
+- **`LayoutComputer.contentWidth`** measures with the cache off: the cache doesn't key on the sizing mode, and an
+  entry from the measuring pass answered a later layout.
+- **`MeasureFunc.firstBaseline`**, a default method, and leaf outputs carry it, so `align-items: baseline` lines up
+  text.
+
 ### Covered by
 
-`com.crystalgui.ui.box.GridPlacementTest` and `ContentSizingTest` (`:core:headlessTest`).
+`com.crystalgui.ui.box.GridPlacementTest` and `ContentSizingTest` (`:core:headlessTest`), `TextMinContentTest` and `TextBaselineTest` (`:core:test`).
 
 ## Known, not done: fastutil
 

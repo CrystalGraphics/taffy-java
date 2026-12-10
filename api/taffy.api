@@ -1198,6 +1198,7 @@ dev/vfyjxf/taffy/util/MaybeMath
 dev/vfyjxf/taffy/util/MeasureFunc
   access public,abstract,interface
   extends java/lang/Object
+  method public firstBaseline (F)F
   method public,abstract measure (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;)Ldev/vfyjxf/taffy/geometry/FloatSize;
 dev/vfyjxf/taffy/util/Resolve
   access public,final

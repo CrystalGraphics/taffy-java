@@ -198,10 +198,22 @@ public class LayoutComputer {
         return new FloatSize(value, resolved.height);
     }
 
+    /** Above zero while {@link #contentWidth} runs. */
+    private int measuringContent;
+
+    /**
+     * Uncached: the cache doesn't key on the sizing mode, and an entry left by this pass answered a later layout, so a
+     * box came out one line tall over text that wrapped.
+     */
     private float contentWidth(NodeId child, FloatSize parentSize, AvailableSpace space) {
-        return measureChildSize(child, new FloatSize(Float.NaN, Float.NaN), parentSize,
-            new TaffySize<>(space, AvailableSpace.maxContent()), SizingMode.CONTENT_SIZE,
-            new TaffyLine<>(Boolean.FALSE, Boolean.FALSE)).width;
+        measuringContent++;
+        try {
+            return measureChildSize(child, new FloatSize(Float.NaN, Float.NaN), parentSize,
+                new TaffySize<>(space, AvailableSpace.maxContent()), SizingMode.CONTENT_SIZE,
+                new TaffyLine<>(Boolean.FALSE, Boolean.FALSE)).width;
+        } finally {
+            measuringContent--;
+        }
     }
 
     /**
@@ -213,6 +225,9 @@ public class LayoutComputer {
         if (inputs.runMode() == RunMode.PERFORM_HIDDEN_LAYOUT) {
             return computeHiddenLayout(node);
         }
+
+        // CrystalGUI: nothing is read from or written to the cache while a width keyword is measured. @see #contentWidth
+        if (measuringContent > 0) return computeLayoutUncached(node, inputs);
 
         // Try cache first
         LayoutOutput cached = tree.getCacheEntry(
@@ -425,7 +440,7 @@ public class LayoutComputer {
             return new LayoutOutput(
                 size,
                 FloatSize.zero(),
-                new FloatPoint(Float.NaN, Float.NaN),
+                firstBaselines(node, size.width - contentBoxInsetSize.width, padding.top + border.top),
                 CollapsibleMarginSet.ZERO,
                 CollapsibleMarginSet.ZERO,
                 canCollapseThrough
@@ -528,11 +543,18 @@ public class LayoutComputer {
                 (Float.isNaN(measuredSize.width) ? 0f : measuredSize.width) + padding.left + padding.right,
                 (Float.isNaN(measuredSize.height) ? 0f : measuredSize.height) + padding.top + padding.bottom
             ),
-            new FloatPoint(Float.NaN, Float.NaN),
+            firstBaselines(node, size.width - contentBoxInsetSize.width, padding.top + border.top),
             CollapsibleMarginSet.ZERO,
             CollapsibleMarginSet.ZERO,
             canCollapseThrough
         );
+    }
+
+    /** CrystalGUI: a leaf's first baseline, from what measures it. */
+    private FloatPoint firstBaselines(NodeId node, float contentWidth, float topInset) {
+        MeasureFunc measure = tree.getMeasureFunc(node);
+        float baseline = measure == null ? Float.NaN : measure.firstBaseline(contentWidth);
+        return new FloatPoint(Float.NaN, baseline + topInset);
     }
 
     /**

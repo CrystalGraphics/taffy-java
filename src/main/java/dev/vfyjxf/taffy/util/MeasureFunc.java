@@ -21,4 +21,12 @@ public interface MeasureFunc {
         FloatSize knownDimensions,
         TaffySize<AvailableSpace> availableSpace
     );
+
+    /**
+     * CrystalGUI: the first baseline of this content laid out {@code contentWidth} wide, down from its top; NaN for none,
+     * and then {@code align-items: baseline} uses the box's bottom.
+     */
+    default float firstBaseline(float contentWidth) {
+        return Float.NaN;
+    }
 }
