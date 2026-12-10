@@ -407,6 +407,13 @@ public class FlexboxComputer {
         return contentSize;
     }
 
+    /** CrystalGUI: a set size within its set bounds, the minimum winning; an unset one stays unset. */
+    private static float clampSet(float value, float min, float max) {
+        if (Float.isNaN(value)) return value;
+        if (!Float.isNaN(max) && value > max) value = max;
+        return !Float.isNaN(min) && value < min ? min : value;
+    }
+
     private List<FlexItem> generateFlexItems(NodeId node, TaffyStyle containerStyle, FloatSize nodeInnerSize, FlexDirection flexDirection) {
         TaffyTree tree = layoutComputer.getTree();
         List<FlexItem> items = new ArrayList<>();
@@ -453,6 +460,18 @@ public class FlexboxComputer {
                 rawResolvedMinSize, aspectRatio), boxSizingAdj);
             item.maxSize = maybeAdd(maybeApplyAspectRatio(
                 rawResolvedMaxSize, aspectRatio), boxSizingAdj);
+
+            // CrystalGUI: width keywords measured, and a cross size clamped before anything is laid out from it, so a
+            // min or max width that overrides the width decides the height too
+            item.size = layoutComputer.resolveContentWidth(childId, childStyle.getSize().width, item.size, nodeInnerSize, nodeInnerSize.width);
+            item.minSize = layoutComputer.resolveContentWidth(childId, childStyle.getMinSize().width, item.minSize, nodeInnerSize, nodeInnerSize.width);
+            // a row's max-content maximum is determineFlexBaseSize's
+            if (!isRow) {
+                item.maxSize = layoutComputer.resolveContentWidth(childId, childStyle.getMaxSize().width, item.maxSize, nodeInnerSize, nodeInnerSize.width);
+                item.size = new FloatSize(clampSet(item.size.width, item.minSize.width, item.maxSize.width), item.size.height);
+            } else {
+                item.size = new FloatSize(item.size.width, clampSet(item.size.height, item.minSize.height, item.maxSize.height));
+            }
 
             item.overflow = childStyle.getOverflow();
             item.scrollbarWidth = childStyle.getScrollbarWidth();
@@ -1072,7 +1091,9 @@ public class FlexboxComputer {
                     if (item.contentFlexFraction > 0.0f) {
                         flexContribution = Math.max(1.0f, item.flexGrow) * flexFraction;
                     } else if (item.contentFlexFraction < 0.0f) {
-                        float scaledShrinkFactor = Math.max(1.0f, item.flexShrink) * item.innerFlexBasis;
+                        // CrystalGUI: the factor the fraction was divided by. Upstream multiplies by another, so under
+                        // flex-shrink: 0 a negative margin counted `basis` times over and collapsed an auto height.
+                        float scaledShrinkFactor = Math.max(1.0f, item.flexShrink * item.innerFlexBasis);
                         flexContribution = scaledShrinkFactor * flexFraction;
                     } else {
                         flexContribution = 0.0f;

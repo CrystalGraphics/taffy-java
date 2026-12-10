@@ -219,6 +219,23 @@ Min-content, fit-content and the cross axis are unchanged.
 
 `TaffyMaxContentMaxSizeTest` — items with room stop at their content; without it they share the row equally.
 
+## 4. Grid placement and track order, width keywords, clamped cross sizes, negative margins (2026-12-10)
+
+- **`GridComputer.generateGridItems`** counts explicit tracks from the expanded templates and the template areas.
+  Upstream counts the flat lists, empty for a template given with `repeat()`, so `1 / -1` spanned one column.
+- **`GridComputer` column sizing** sizes content tracks before flexible ones. After, an `auto` column beside an `fr` one
+  stayed at its min-content width.
+- **`LayoutComputer.resolveContentWidth`**, used by flex and block items: `min-content`, `max-content` and
+  `fit-content` widths are measured. Upstream resolves them to nothing, so they read as `auto`.
+- **`FlexboxComputer.generateFlexItems`** clamps a set cross size by its bounds before laying out from it, so an
+  overriding `min-width` or `max-width` decides the height.
+- **`FlexboxComputer.determineContainerMainSize`** multiplies by the shrink factor it divided by. With `flex-shrink: 0`
+  a negative margin was multiplied by the item's own size, collapsing the container.
+
+### Covered by
+
+`com.crystalgui.ui.box.GridPlacementTest` and `ContentSizingTest` (`:core:headlessTest`).
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:

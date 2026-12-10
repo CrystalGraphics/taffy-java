@@ -8,6 +8,7 @@ import dev.vfyjxf.taffy.geometry.TaffyLine;
 import dev.vfyjxf.taffy.geometry.TaffyPoint;
 import dev.vfyjxf.taffy.geometry.TaffyRect;
 import dev.vfyjxf.taffy.geometry.TaffySize;
+import dev.vfyjxf.taffy.style.GridTemplateArea;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.AvailableSpace;
@@ -542,7 +543,7 @@ public class GridComputer {
         List<TrackSizingFunction> expandedRows = getExpandedTemplateRows(style, nodeInnerSize.height, gap.height);
 
         // Generate grid items
-        List<GridItem> items = generateGridItems(node, style, nodeInnerSize);
+        List<GridItem> items = generateGridItems(node, style, nodeInnerSize, expandedColumns, expandedRows);
 
         // Determine grid dimensions based on template or content
         TrackCounts colCounts = computeColumnCounts(items, expandedColumns);
@@ -1104,15 +1105,22 @@ public class GridComputer {
         return offsets;
     }
 
-    private List<GridItem> generateGridItems(NodeId node, TaffyStyle containerStyle, FloatSize nodeInnerSize) {
+    private List<GridItem> generateGridItems(NodeId node, TaffyStyle containerStyle, FloatSize nodeInnerSize,
+                                             List<TrackSizingFunction> templateCols, List<TrackSizingFunction> templateRows) {
         TaffyTree tree = layoutComputer.getTree();
         List<GridItem> items = new ArrayList<>();
 
         // Get explicit track counts for negative line number resolution
-        List<TrackSizingFunction> templateCols = containerStyle.getGridTemplateColumns();
-        List<TrackSizingFunction> templateRows = containerStyle.getGridTemplateRows();
+        // CrystalGUI: the expanded templates, since a template given with repeat() leaves the flat lists empty and
+        // negative lines then counted a grid of no tracks. Template areas make explicit tracks too.
         int explicitColCount = (templateCols != null) ? templateCols.size() : 0;
         int explicitRowCount = (templateRows != null) ? templateRows.size() : 0;
+        if (containerStyle.gridTemplateAreas != null) {
+            for (GridTemplateArea area : containerStyle.gridTemplateAreas) {
+                explicitColCount = Math.max(explicitColCount, area.getColumnEnd() - 1);
+                explicitRowCount = Math.max(explicitRowCount, area.getRowEnd() - 1);
+            }
+        }
 
         // Create NamedLineResolver for resolving named grid lines
         NamedLineResolver namedLineResolver = new NamedLineResolver(containerStyle);
@@ -2277,222 +2285,8 @@ public class GridComputer {
             }
         }
 
-        // Handle fr tracks (including 0fr which behave like auto for base size)
-        if (!frTrackIndices.isEmpty()) {
-            // Step 1: Calculate base sizes for fr tracks based on item content (fr = minmax(auto, Nfr))
-            // For items in fr tracks, their minimum/min-content contribution sets the track base size
-            FloatList frBaseSizes = new FloatArrayList();
-            for (int idx = 0; idx < frTrackIndices.size(); idx++) {
-                frBaseSizes.add(0f);
-            }
-
-            // Calculate base sizes from span=1 items in fr tracks
-            for (int itemIdx = 0; itemIdx < items.size(); itemIdx++) {
-                GridItem item = items.get(itemIdx);
-                int col = getItemColumnWithCounts(item, itemIdx, numColumns, colCounts);
-                int span = item.columnSpan;
-
-                if (span == 1 && frTrackIndices.contains(col)) {
-                    int frIdx = frTrackIndices.indexOf(col);
-                    // Horizontal percentage margins resolve to 0 in track sizing to avoid cyclic dependency
-                    FloatSize marginAxisSums = item.getMarginAxisSumsWithBaselineShims(nodeInnerSize.width);
-                    float minContribution;
-                    if (!Float.isNaN(item.size.width)) {
-                        minContribution = item.size.width + marginAxisSums.width;
-                    } else {
-                        // Estimate row height for aspect-ratio resolution
-                        float estimatedRowHeight = estimateItemRowHeightWithKnownSizes(item, templateRows, autoRows, numRows, nodeInnerSize.height, gap, knownRowSizes);
-
-                        // Use cached contribution - key optimization!
-                        // Note: getMinContentContributionWidthCached already includes margin, so don't add again
-                        FloatSize availSpace = new FloatSize(NaN, estimatedRowHeight);
-                        item.availableSpaceCache = availSpace;
-                        minContribution = item.getMinContentContributionWidthCached(layoutComputer, availSpace, nodeInnerSize);
-                    }
-                    frBaseSizes.set(frIdx, Math.max(frBaseSizes.getFloat(frIdx), minContribution));
-                }
-            }
-
-            // Set initial fr track sizes to their base sizes
-            for (int idx = 0; idx < frTrackIndices.size(); idx++) {
-                int i = frTrackIndices.getInt(idx);
-                sizes.set(i, frBaseSizes.getFloat(idx));
-            }
-
-            // 11.6 Maximise Tracks: Before expanding flexible tracks, grow non-flex tracks to their growth limits
-            // This ensures tracks like minmax(20px, 40px) are maximized before fr tracks get remaining space
-            if (!Float.isNaN(nodeInnerSize.width)) {
-                float currentUsed = 0f;
-                for (int i = 0; i < sizes.size(); i++) {
-                    float s = sizes.getFloat(i);
-                    if (!Float.isNaN(s)) currentUsed += s;
-                }
-                float freeSpace = availableWidth - currentUsed;
-                if (freeSpace > 0) {
-                    // Find non-flex tracks that can grow (have finite growth limits > base size)
-                    IntList growableTracks = new IntArrayList();
-                    for (int i = 0; i < sizes.size(); i++) {
-                        if (!frTrackIndices.contains(i)) {
-                            float limit = growthLimits.getFloat(i);
-                            float size = sizes.getFloat(i);
-                            if (!Float.isNaN(limit) && limit != Float.MAX_VALUE && !Float.isNaN(size) && limit > size) {
-                                growableTracks.add(i);
-                            }
-                        }
-                    }
-                    // Distribute free space to growable tracks up to their limits
-                    while (freeSpace > 0.001f && !growableTracks.isEmpty()) {
-                        float sharePerTrack = freeSpace / growableTracks.size();
-                        float distributed = 0f;
-                        IntList stillGrowable = new IntArrayList();
-                        for (int i = 0; i < growableTracks.size(); i++) {
-                            int idx = growableTracks.getInt(i);
-                            float size = sizes.getFloat(idx);
-                            float limit = growthLimits.getFloat(idx);
-                            float room = limit - size;
-                            float increase = Math.min(sharePerTrack, room);
-                            sizes.set(idx, size + increase);
-                            distributed += increase;
-                            if (size + increase < limit - 0.001f) {
-                                stillGrowable.add(idx);
-                            }
-                        }
-                        freeSpace -= distributed;
-                        growableTracks = stillGrowable;
-                        if (distributed < 0.001f) break;
-                    }
-                    // Update usedSpace after maximise step
-                    usedSpace = 0f;
-                    for (int i = 0; i < sizes.size(); i++) {
-                        if (!frTrackIndices.contains(i)) {
-                            float s = sizes.getFloat(i);
-                            if (!Float.isNaN(s)) usedSpace += s;
-                        }
-                    }
-                }
-            }
-
-            // Only distribute flex space if there are actual fr values > 0
-            if (totalFr > 0 && !Float.isNaN(nodeInnerSize.width)) {
-                // Definite container - use find_size_of_fr algorithm
-                // Available space for fr tracks = total available - fixed track sizes
-                float spaceForFrTracks = availableWidth - usedSpace;
-
-                if (spaceForFrTracks > 0) {
-                    // Find the size of an fr unit using the algorithm from CSS Grid spec
-                    float flexFraction = findSizeOfFrForDefinite(frBaseSizes, frValues, spaceForFrTracks);
-
-                    // Apply: base_size = max(base_size, flex_factor * flex_fraction)
-                    for (int idx = 0; idx < frTrackIndices.size(); idx++) {
-                        int i = frTrackIndices.getInt(idx);
-                        float baseSize = frBaseSizes.getFloat(idx);
-                        float frValue = frValues.getFloat(idx);
-                        float flexSize = frValue * flexFraction;
-                        sizes.set(i, Math.max(baseSize, flexSize));
-                    }
-                }
-            } else if (totalFr > 0) {
-                // Indefinite container (MaxContent) - two-phase process
-
-                // Phase 1: Distribute spanning items' contributions to fr tracks (Step 4 of resolve_intrinsic_track_sizes)
-                // Items that span flex tracks have their contribution distributed proportionally by flex factor
-                for (int itemIdx = 0; itemIdx < items.size(); itemIdx++) {
-                    GridItem item = items.get(itemIdx);
-                    int col = getItemColumnWithCounts(item, itemIdx, numColumns, colCounts);
-                    int span = item.columnSpan;
-
-                    // Check if this item crosses any fr tracks
-                    IntList frTracksInSpan = new IntArrayList();
-                    float spanFrSum = 0f;
-                    for (int c = col; c < col + span && c < numColumns; c++) {
-                        if (frTrackIndices.contains(c)) {
-                            frTracksInSpan.add(c);
-                            int idx = frTrackIndices.indexOf(c);
-                            spanFrSum += frValues.getFloat(idx);
-                        }
-                    }
-
-                    if (!frTracksInSpan.isEmpty()) {
-                        // Horizontal percentage margins resolve to 0 in track sizing to avoid cyclic dependency
-                        FloatSize marginAxisSums = item.getMarginAxisSumsWithBaselineShims(nodeInnerSize.width);
-                        // Get item's contribution (max-content for indefinite sizing)
-                        float itemContribution;
-                        if (!Float.isNaN(item.size.width)) {
-                            itemContribution = item.size.width + marginAxisSums.width;
-                        } else {
-                            // Estimate the height available for this item based on row tracks
-                            float estimatedRowHeight = estimateItemRowHeightWithKnownSizes(item, templateRows, autoRows, numRows, nodeInnerSize.height, gap, knownRowSizes);
-
-                            // Use cached contribution - key optimization!
-                            // Note: getMaxContentContributionWidthCached already includes margin
-                            FloatSize availSpace = new FloatSize(NaN, estimatedRowHeight);
-                            item.availableSpaceCache = availSpace;
-                            itemContribution = item.getMaxContentContributionWidthCached(layoutComputer, availSpace, nodeInnerSize);
-                        }
-
-                        // Subtract existing track sizes (non-fr tracks in span)
-                        // If track size is null (not yet computed), estimate using min-content of span=1 items
-                        for (int c = col; c < col + span && c < numColumns; c++) {
-                            if (!frTrackIndices.contains(c)) {
-                                float trackSize = sizes.getFloat(c);
-                                if (!Float.isNaN(trackSize)) {
-                                    itemContribution -= trackSize;
-                                } else {
-                                    // Track not yet sized - estimate min-content from span=1 items in this track
-                                    float trackMinContent = estimateTrackMinContent(c, items, numColumns, nodeInnerSize, colCounts);
-                                    itemContribution -= trackMinContent;
-                                }
-                            }
-                        }
-                        // Subtract gaps
-                        if (span > 1) {
-                            itemContribution -= gap.width * (span - 1);
-                        }
-
-                        if (itemContribution > 0 && spanFrSum > 0) {
-                            // Distribute contribution to fr tracks proportionally by flex factor
-                            for (int i = 0; i < frTracksInSpan.size(); i++) {
-                                int c = frTracksInSpan.getInt(i);
-                                int idx = frTrackIndices.indexOf(c);
-                                float frValue = frValues.getFloat(idx);
-                                float share = itemContribution * (frValue / spanFrSum);
-                                frBaseSizes.set(idx, Math.max(frBaseSizes.getFloat(idx), share));
-                            }
-                        }
-                    }
-                }
-
-                // Update fr track sizes to their new base sizes
-                for (int idx = 0; idx < frTrackIndices.size(); idx++) {
-                    int i = frTrackIndices.getInt(idx);
-                    sizes.set(i, frBaseSizes.getFloat(idx));
-                }
-
-                // Phase 2: Calculate flex_fraction based on track base sizes
-                // For each fr track: if flex_factor > 1, use base_size/flex_factor; else use base_size
-                float flexFraction = 0f;
-                for (int idx = 0; idx < frTrackIndices.size(); idx++) {
-                    float baseSize = frBaseSizes.getFloat(idx);
-                    float frValue = frValues.getFloat(idx);
-                    float trackFr;
-                    if (frValue > 1.0f) {
-                        trackFr = baseSize / frValue;
-                    } else {
-                        trackFr = baseSize;
-                    }
-                    flexFraction = Math.max(flexFraction, trackFr);
-                }
-
-                // Phase 3: Apply flex_fraction - each track gets max(base_size, flex_factor * flex_fraction)
-                for (int idx = 0; idx < frTrackIndices.size(); idx++) {
-                    int i = frTrackIndices.getInt(idx);
-                    float baseSize = frBaseSizes.getFloat(idx);
-                    float frValue = frValues.getFloat(idx);
-                    sizes.set(i, Math.max(baseSize, frValue * flexFraction));
-                }
-            }
-        }
-
+        // CrystalGUI: content-sized tracks are sized BEFORE the flexible ones, as the grid algorithm orders them;
+        // sized after, an auto column beside an fr one was left at its min-content width.
         // Step 1: Handle auto/content-sized tracks (min-content, max-content, auto)
         // First, calculate content-based sizes for span=1 items
         for (int i = 0; i < sizes.size(); i++) {
@@ -2746,6 +2540,222 @@ public class GridComputer {
 
                 sizes.set(i, size);
                 usedSpace += size;
+            }
+        }
+
+        // Handle fr tracks (including 0fr which behave like auto for base size)
+        if (!frTrackIndices.isEmpty()) {
+            // Step 1: Calculate base sizes for fr tracks based on item content (fr = minmax(auto, Nfr))
+            // For items in fr tracks, their minimum/min-content contribution sets the track base size
+            FloatList frBaseSizes = new FloatArrayList();
+            for (int idx = 0; idx < frTrackIndices.size(); idx++) {
+                frBaseSizes.add(0f);
+            }
+
+            // Calculate base sizes from span=1 items in fr tracks
+            for (int itemIdx = 0; itemIdx < items.size(); itemIdx++) {
+                GridItem item = items.get(itemIdx);
+                int col = getItemColumnWithCounts(item, itemIdx, numColumns, colCounts);
+                int span = item.columnSpan;
+
+                if (span == 1 && frTrackIndices.contains(col)) {
+                    int frIdx = frTrackIndices.indexOf(col);
+                    // Horizontal percentage margins resolve to 0 in track sizing to avoid cyclic dependency
+                    FloatSize marginAxisSums = item.getMarginAxisSumsWithBaselineShims(nodeInnerSize.width);
+                    float minContribution;
+                    if (!Float.isNaN(item.size.width)) {
+                        minContribution = item.size.width + marginAxisSums.width;
+                    } else {
+                        // Estimate row height for aspect-ratio resolution
+                        float estimatedRowHeight = estimateItemRowHeightWithKnownSizes(item, templateRows, autoRows, numRows, nodeInnerSize.height, gap, knownRowSizes);
+
+                        // Use cached contribution - key optimization!
+                        // Note: getMinContentContributionWidthCached already includes margin, so don't add again
+                        FloatSize availSpace = new FloatSize(NaN, estimatedRowHeight);
+                        item.availableSpaceCache = availSpace;
+                        minContribution = item.getMinContentContributionWidthCached(layoutComputer, availSpace, nodeInnerSize);
+                    }
+                    frBaseSizes.set(frIdx, Math.max(frBaseSizes.getFloat(frIdx), minContribution));
+                }
+            }
+
+            // Set initial fr track sizes to their base sizes
+            for (int idx = 0; idx < frTrackIndices.size(); idx++) {
+                int i = frTrackIndices.getInt(idx);
+                sizes.set(i, frBaseSizes.getFloat(idx));
+            }
+
+            // 11.6 Maximise Tracks: Before expanding flexible tracks, grow non-flex tracks to their growth limits
+            // This ensures tracks like minmax(20px, 40px) are maximized before fr tracks get remaining space
+            if (!Float.isNaN(nodeInnerSize.width)) {
+                float currentUsed = 0f;
+                for (int i = 0; i < sizes.size(); i++) {
+                    float s = sizes.getFloat(i);
+                    if (!Float.isNaN(s)) currentUsed += s;
+                }
+                float freeSpace = availableWidth - currentUsed;
+                if (freeSpace > 0) {
+                    // Find non-flex tracks that can grow (have finite growth limits > base size)
+                    IntList growableTracks = new IntArrayList();
+                    for (int i = 0; i < sizes.size(); i++) {
+                        if (!frTrackIndices.contains(i)) {
+                            float limit = growthLimits.getFloat(i);
+                            float size = sizes.getFloat(i);
+                            if (!Float.isNaN(limit) && limit != Float.MAX_VALUE && !Float.isNaN(size) && limit > size) {
+                                growableTracks.add(i);
+                            }
+                        }
+                    }
+                    // Distribute free space to growable tracks up to their limits
+                    while (freeSpace > 0.001f && !growableTracks.isEmpty()) {
+                        float sharePerTrack = freeSpace / growableTracks.size();
+                        float distributed = 0f;
+                        IntList stillGrowable = new IntArrayList();
+                        for (int i = 0; i < growableTracks.size(); i++) {
+                            int idx = growableTracks.getInt(i);
+                            float size = sizes.getFloat(idx);
+                            float limit = growthLimits.getFloat(idx);
+                            float room = limit - size;
+                            float increase = Math.min(sharePerTrack, room);
+                            sizes.set(idx, size + increase);
+                            distributed += increase;
+                            if (size + increase < limit - 0.001f) {
+                                stillGrowable.add(idx);
+                            }
+                        }
+                        freeSpace -= distributed;
+                        growableTracks = stillGrowable;
+                        if (distributed < 0.001f) break;
+                    }
+                    // Update usedSpace after maximise step
+                    usedSpace = 0f;
+                    for (int i = 0; i < sizes.size(); i++) {
+                        if (!frTrackIndices.contains(i)) {
+                            float s = sizes.getFloat(i);
+                            if (!Float.isNaN(s)) usedSpace += s;
+                        }
+                    }
+                }
+            }
+
+            // Only distribute flex space if there are actual fr values > 0
+            if (totalFr > 0 && !Float.isNaN(nodeInnerSize.width)) {
+                // Definite container - use find_size_of_fr algorithm
+                // Available space for fr tracks = total available - fixed track sizes
+                float spaceForFrTracks = availableWidth - usedSpace;
+
+                if (spaceForFrTracks > 0) {
+                    // Find the size of an fr unit using the algorithm from CSS Grid spec
+                    float flexFraction = findSizeOfFrForDefinite(frBaseSizes, frValues, spaceForFrTracks);
+
+                    // Apply: base_size = max(base_size, flex_factor * flex_fraction)
+                    for (int idx = 0; idx < frTrackIndices.size(); idx++) {
+                        int i = frTrackIndices.getInt(idx);
+                        float baseSize = frBaseSizes.getFloat(idx);
+                        float frValue = frValues.getFloat(idx);
+                        float flexSize = frValue * flexFraction;
+                        sizes.set(i, Math.max(baseSize, flexSize));
+                    }
+                }
+            } else if (totalFr > 0) {
+                // Indefinite container (MaxContent) - two-phase process
+
+                // Phase 1: Distribute spanning items' contributions to fr tracks (Step 4 of resolve_intrinsic_track_sizes)
+                // Items that span flex tracks have their contribution distributed proportionally by flex factor
+                for (int itemIdx = 0; itemIdx < items.size(); itemIdx++) {
+                    GridItem item = items.get(itemIdx);
+                    int col = getItemColumnWithCounts(item, itemIdx, numColumns, colCounts);
+                    int span = item.columnSpan;
+
+                    // Check if this item crosses any fr tracks
+                    IntList frTracksInSpan = new IntArrayList();
+                    float spanFrSum = 0f;
+                    for (int c = col; c < col + span && c < numColumns; c++) {
+                        if (frTrackIndices.contains(c)) {
+                            frTracksInSpan.add(c);
+                            int idx = frTrackIndices.indexOf(c);
+                            spanFrSum += frValues.getFloat(idx);
+                        }
+                    }
+
+                    if (!frTracksInSpan.isEmpty()) {
+                        // Horizontal percentage margins resolve to 0 in track sizing to avoid cyclic dependency
+                        FloatSize marginAxisSums = item.getMarginAxisSumsWithBaselineShims(nodeInnerSize.width);
+                        // Get item's contribution (max-content for indefinite sizing)
+                        float itemContribution;
+                        if (!Float.isNaN(item.size.width)) {
+                            itemContribution = item.size.width + marginAxisSums.width;
+                        } else {
+                            // Estimate the height available for this item based on row tracks
+                            float estimatedRowHeight = estimateItemRowHeightWithKnownSizes(item, templateRows, autoRows, numRows, nodeInnerSize.height, gap, knownRowSizes);
+
+                            // Use cached contribution - key optimization!
+                            // Note: getMaxContentContributionWidthCached already includes margin
+                            FloatSize availSpace = new FloatSize(NaN, estimatedRowHeight);
+                            item.availableSpaceCache = availSpace;
+                            itemContribution = item.getMaxContentContributionWidthCached(layoutComputer, availSpace, nodeInnerSize);
+                        }
+
+                        // Subtract existing track sizes (non-fr tracks in span)
+                        // If track size is null (not yet computed), estimate using min-content of span=1 items
+                        for (int c = col; c < col + span && c < numColumns; c++) {
+                            if (!frTrackIndices.contains(c)) {
+                                float trackSize = sizes.getFloat(c);
+                                if (!Float.isNaN(trackSize)) {
+                                    itemContribution -= trackSize;
+                                } else {
+                                    // Track not yet sized - estimate min-content from span=1 items in this track
+                                    float trackMinContent = estimateTrackMinContent(c, items, numColumns, nodeInnerSize, colCounts);
+                                    itemContribution -= trackMinContent;
+                                }
+                            }
+                        }
+                        // Subtract gaps
+                        if (span > 1) {
+                            itemContribution -= gap.width * (span - 1);
+                        }
+
+                        if (itemContribution > 0 && spanFrSum > 0) {
+                            // Distribute contribution to fr tracks proportionally by flex factor
+                            for (int i = 0; i < frTracksInSpan.size(); i++) {
+                                int c = frTracksInSpan.getInt(i);
+                                int idx = frTrackIndices.indexOf(c);
+                                float frValue = frValues.getFloat(idx);
+                                float share = itemContribution * (frValue / spanFrSum);
+                                frBaseSizes.set(idx, Math.max(frBaseSizes.getFloat(idx), share));
+                            }
+                        }
+                    }
+                }
+
+                // Update fr track sizes to their new base sizes
+                for (int idx = 0; idx < frTrackIndices.size(); idx++) {
+                    int i = frTrackIndices.getInt(idx);
+                    sizes.set(i, frBaseSizes.getFloat(idx));
+                }
+
+                // Phase 2: Calculate flex_fraction based on track base sizes
+                // For each fr track: if flex_factor > 1, use base_size/flex_factor; else use base_size
+                float flexFraction = 0f;
+                for (int idx = 0; idx < frTrackIndices.size(); idx++) {
+                    float baseSize = frBaseSizes.getFloat(idx);
+                    float frValue = frValues.getFloat(idx);
+                    float trackFr;
+                    if (frValue > 1.0f) {
+                        trackFr = baseSize / frValue;
+                    } else {
+                        trackFr = baseSize;
+                    }
+                    flexFraction = Math.max(flexFraction, trackFr);
+                }
+
+                // Phase 3: Apply flex_fraction - each track gets max(base_size, flex_factor * flex_fraction)
+                for (int idx = 0; idx < frTrackIndices.size(); idx++) {
+                    int i = frTrackIndices.getInt(idx);
+                    float baseSize = frBaseSizes.getFloat(idx);
+                    float frValue = frValues.getFloat(idx);
+                    sizes.set(i, Math.max(baseSize, frValue * flexFraction));
+                }
             }
         }
 

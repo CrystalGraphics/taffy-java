@@ -354,6 +354,10 @@ public class BlockComputer {
             item.minSize = maybeAdd(Resolve.maybeApplyAspectRatio(size1, aspectRatio), boxSizingAdj);
             FloatSize size = Resolve.maybeResolveSize(childStyle.getMaxSize(), nodeInnerSize);
             item.maxSize = maybeAdd(Resolve.maybeApplyAspectRatio(size, aspectRatio), boxSizingAdj);
+            // CrystalGUI: width keywords measured
+            item.size = layoutComputer.resolveContentWidth(childId, childStyle.getSize().width, item.size, nodeInnerSize, nodeInnerSize.width);
+            item.minSize = layoutComputer.resolveContentWidth(childId, childStyle.getMinSize().width, item.minSize, nodeInnerSize, nodeInnerSize.width);
+            item.maxSize = layoutComputer.resolveContentWidth(childId, childStyle.getMaxSize().width, item.maxSize, nodeInnerSize, nodeInnerSize.width);
 
             item.overflow = childStyle.getOverflow();
             item.scrollbarWidth = childStyle.getScrollbarWidth();

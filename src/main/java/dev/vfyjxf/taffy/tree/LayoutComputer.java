@@ -8,6 +8,7 @@ import dev.vfyjxf.taffy.geometry.TaffyPoint;
 import dev.vfyjxf.taffy.geometry.TaffySize;
 import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.BoxSizing;
+import dev.vfyjxf.taffy.style.TaffyDimension;
 import dev.vfyjxf.taffy.style.TaffyDirection;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.Overflow;
@@ -179,6 +180,28 @@ public class LayoutComputer {
         );
 
         return computeChildLayout(node, inputs).size();
+    }
+
+    /**
+     * CrystalGUI: {@code resolved} with a {@code min-content}, {@code max-content} or {@code fit-content} width measured.
+     * Such a keyword has no length to resolve against, so unmeasured it read as {@code auto}. In the border box.
+     *
+     * @param available the containing width, for {@code fit-content}; NaN where indefinite
+     */
+    public FloatSize resolveContentWidth(NodeId child, TaffyDimension width, FloatSize resolved, FloatSize parentSize,
+                                         float available) {
+        if (width == null || !(width.isMinContent() || width.isMaxContent() || width.isFitContent())) return resolved;
+        float least = width.isMaxContent() ? 0f : contentWidth(child, parentSize, AvailableSpace.minContent());
+        float most = width.isMinContent() ? least : contentWidth(child, parentSize, AvailableSpace.maxContent());
+        float value = width.isMinContent() ? least : most;
+        if (width.isFitContent() && !Float.isNaN(available)) value = Math.min(most, Math.max(least, available));
+        return new FloatSize(value, resolved.height);
+    }
+
+    private float contentWidth(NodeId child, FloatSize parentSize, AvailableSpace space) {
+        return measureChildSize(child, new FloatSize(Float.NaN, Float.NaN), parentSize,
+            new TaffySize<>(space, AvailableSpace.maxContent()), SizingMode.CONTENT_SIZE,
+            new TaffyLine<>(Boolean.FALSE, Boolean.FALSE)).width;
     }
 
     /**

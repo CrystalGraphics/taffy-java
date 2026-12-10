@@ -979,6 +979,7 @@ dev/vfyjxf/taffy/tree/LayoutComputer
   method public getTree ()Ldev/vfyjxf/taffy/tree/TaffyTree;
   method public measureChildSize (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/SizingMode;Ldev/vfyjxf/taffy/geometry/TaffyLine;)Ldev/vfyjxf/taffy/geometry/FloatSize;
   method public performChildLayout (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/SizingMode;Ldev/vfyjxf/taffy/geometry/TaffyLine;)Ldev/vfyjxf/taffy/tree/LayoutOutput;
+  method public resolveContentWidth (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/style/TaffyDimension;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatSize;F)Ldev/vfyjxf/taffy/geometry/FloatSize;
   method public resolveDirection (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/style/TaffyDirection;
 dev/vfyjxf/taffy/tree/LayoutInput
   access public,final,record
