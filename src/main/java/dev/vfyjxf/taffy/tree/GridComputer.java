@@ -2134,6 +2134,17 @@ public class GridComputer {
             numColumns, numRows, items, colCounts, expandedCols, null);
     }
 
+    /** CrystalGUI: column {@code i}'s sizing function, an implicit one from {@code grid-auto-columns}; null is auto. */
+    private static TrackSizingFunction columnTrack(int i, int explicitStart, int explicitEnd,
+                                                   List<TrackSizingFunction> template, List<TrackSizingFunction> auto) {
+        if (i >= explicitStart && i < explicitEnd && template != null && i - explicitStart < template.size()) {
+            return template.get(i - explicitStart);
+        }
+        if (auto == null || auto.isEmpty()) return null;
+        int count = auto.size();
+        return auto.get(i < explicitStart ? (count - (explicitStart - i) % count) % count : (i - explicitEnd) % count);
+    }
+
     private FloatList calculateColumnSizesWithRowSizes(
         TaffyStyle style,
         FloatSize nodeInnerSize,
@@ -3003,15 +3014,8 @@ public class GridComputer {
                 // This prevents maximise_tracks from over-allocating space that should go to stretch_auto_tracks
                 if (currentLimit == Float.MAX_VALUE) {
                     // Check if this is an auto track
-                    TrackSizingFunction track = null;
                     int expStart = colCounts.negativeImplicit;
-                    int expEnd = expStart + colCounts.explicit;
-                    if (i >= expStart && i < expEnd && templateCols != null) {
-                        int templateIndex = i - expStart;
-                        if (templateIndex < templateCols.size()) {
-                            track = templateCols.get(templateIndex);
-                        }
-                    }
+                    TrackSizingFunction track = columnTrack(i, expStart, expStart + colCounts.explicit, templateCols, autoColumns);
                     // Auto track (explicit auto or implicit) should have growth_limit = base_size
                     if (track == null || track.isAuto()) {
                         growthLimits.set(i, currentSize);
@@ -3088,16 +3092,7 @@ public class GridComputer {
 
                 for (int i = 0; i < sizes.size(); i++) {
                     // Determine track type using colCounts
-                    TrackSizingFunction track;
-                    if (i >= growExplicitStart && i < growExplicitEnd) {
-                        // Explicit track
-                        int templateIndex = i - growExplicitStart;
-                        track = (templateCols != null && templateIndex < templateCols.size())
-                                ? templateCols.get(templateIndex) : null;
-                    } else {
-                        // Implicit track (negative or positive)
-                        track = null;
-                    }
+                    TrackSizingFunction track = columnTrack(i, growExplicitStart, growExplicitEnd, templateCols, autoColumns);
                     float currentSize = sizes.getFloat(i);
                     float limit = growthLimits.getFloat(i);
 
@@ -3187,14 +3182,7 @@ public class GridComputer {
                             // Find auto tracks only (not minmax tracks)
                             List<Integer> autoTracks = new ArrayList<>();
                             for (int i : growableTrackIndices) {
-                                TrackSizingFunction track;
-                                if (i >= growExplicitStart && i < growExplicitEnd) {
-                                    int templateIndex = i - growExplicitStart;
-                                    track = (templateCols != null && templateIndex < templateCols.size())
-                                            ? templateCols.get(templateIndex) : null;
-                                } else {
-                                    track = null;
-                                }
+                                TrackSizingFunction track = columnTrack(i, growExplicitStart, growExplicitEnd, templateCols, autoColumns);
 
                                 if (track == null || track.isAuto()) {
                                     autoTracks.add(i);
