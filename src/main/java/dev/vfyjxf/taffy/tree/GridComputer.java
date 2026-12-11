@@ -965,6 +965,11 @@ public class GridComputer {
 
         // Perform final layout
         performFinalLayout(items);
+        // CrystalGUI: track lines for the rules between them (TaffyTree.watchTracks)
+        if (tree.watchingTracks(node)) {
+            tree.setGridTracks(node, new TaffyTree.GridTracks(copyOf(columnOffsets), copyOf(columnSizes),
+                copyOf(rowOffsets), copyOf(rowSizes)));
+        }
 
         // Layout absolutely positioned children
         layoutAbsoluteChildren(node, containerSize, border, scrollbarGutterX, scrollbarGutterY, colCounts, rowCounts, columnOffsets, rowOffsets, isRtl);
@@ -1077,6 +1082,12 @@ public class GridComputer {
      * Each offset is the distance from the start of the grid (border edge) to the start of that track.
      * Collapsed tracks (size = 0) do not contribute gaps between them and adjacent tracks.
      */
+    private static float[] copyOf(FloatList list) {
+        float[] out = new float[list.size()];
+        for (int i = 0; i < out.length; i++) out[i] = list.getFloat(i);
+        return out;
+    }
+
     private FloatList calculateTrackOffsets(FloatList trackSizes, float gap, float borderStart) {
         FloatList offsets = new FloatArrayList();
         float currentOffset = borderStart;

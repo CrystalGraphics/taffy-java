@@ -29,6 +29,41 @@ public class TaffyTree {
     /** NodeData storage by node ID -- a primitive-key map, so a lookup boxes nothing. */
     private final Long2ObjectOpenHashMap<NodeData> nodes;
 
+    // CrystalGUI: the track lines of the grids a host watches, for the rules drawn between tracks
+    private final Set<Long> watchedTracks = new HashSet<>();
+    private final Map<Long, GridTracks> gridTracks = new HashMap<>();
+
+    /** A grid's tracks as last laid out: each track's start and size along each axis, in the grid's own pixels. */
+    public record GridTracks(float[] columnStart, float[] columnSize, float[] rowStart, float[] rowSize) {
+    }
+
+    /** Asks for {@code node}'s tracks each time it is laid out (a grid only); false stops. */
+    public void watchTracks(NodeId node, boolean on) {
+        if (on) watchedTracks.add(node.getId());
+        else {
+            watchedTracks.remove(node.getId());
+            gridTracks.remove(node.getId());
+        }
+    }
+
+    /** Whether {@code node}'s tracks are asked for. */
+    public boolean watchingGridTracks(NodeId node) {
+        return watchingTracks(node);
+    }
+
+    boolean watchingTracks(NodeId node) {
+        return !watchedTracks.isEmpty() && watchedTracks.contains(node.getId());
+    }
+
+    void setGridTracks(NodeId node, GridTracks tracks) {
+        gridTracks.put(node.getId(), tracks);
+    }
+
+    /** The tracks of a watched grid at its last layout, or null. */
+    public GridTracks gridTracks(NodeId node) {
+        return gridTracks.get(node.getId());
+    }
+
     /** Context data (measure functions) storage by node ID */
     private final Long2ObjectOpenHashMap<MeasureFunc> nodeContextData;
 

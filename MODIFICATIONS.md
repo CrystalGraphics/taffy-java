@@ -261,3 +261,9 @@ Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:
 `dev.vfyjxf.taffy.collection.CollectionsTest` (12 assertions' worth, differential against the JDK),
 `:core:test --tests "com.crystalgui.ui.box.*"`, and `prodSmoke` — the four installed Minecraft clients,
 which lay out a full workbench through `GridComputer` and photograph it.
+
+## Grid track lines, for gap decorations
+
+`TaffyTree.watchTracks(node, on)` asks for a grid's track starts and sizes at each layout, and
+`TaffyTree.gridTracks(node)` answers them (`GridComputer`, after `performFinalLayout`). CrystalGUI draws
+`column-rule` and `row-rule` between them; a grid nobody watches costs one empty-set check.
