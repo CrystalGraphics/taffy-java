@@ -377,24 +377,26 @@ public final class TaffyStyle {
     public List<GridTemplateArea> gridTemplateAreas = new ArrayList<>();
 
     /**
-     * Defines named lines for grid columns.
-     * Each entry maps a line name to a line index.
-     * Multiple entries with the same name create multiple named lines.
-     * <p>
-     * Rust equivalent: grid_template_column_names: Vec&lt;Vec&lt;String&gt;&gt;
-     * (but flattened to List&lt;NamedGridLine&gt; for simplicity)
+     * CrystalGUI: the names of each line of {@code grid-template-columns}, in order: one set before each track or
+     * {@code repeat()}, and one after the last. Names inside a {@code repeat()} are the repetition's own.
+     * Empty when no line is named.
      */
-    public List<NamedGridLine> gridTemplateColumnNames = new ArrayList<>();
+    public List<List<String>> gridTemplateColumnNames = List.of();
 
-    /**
-     * Defines named lines for grid rows.
-     * Each entry maps a line name to a line index.
-     * Multiple entries with the same name create multiple named lines.
-     * <p>
-     * Rust equivalent: grid_template_row_names: Vec&lt;Vec&lt;String&gt;&gt;
-     * (but flattened to List&lt;NamedGridLine&gt; for simplicity)
-     */
-    public List<NamedGridLine> gridTemplateRowNames = new ArrayList<>();
+    /** CrystalGUI: the names of each line of {@code grid-template-rows}. @see #gridTemplateColumnNames */
+    public List<List<String>> gridTemplateRowNames = List.of();
+
+    /** CrystalGUI: {@code grid-template-columns: subgrid} and the names it gives; null for a grid with its own columns. */
+    public SubgridLineNames gridTemplateColumnsSubgrid = null;
+
+    /** CrystalGUI: {@code grid-template-rows: subgrid} and the names it gives; null for a grid with its own rows. */
+    public SubgridLineNames gridTemplateRowsSubgrid = null;
+
+    /** CrystalGUI: whether {@code column-gap} is {@code normal}, which in a subgrid is its parent's gap and not zero. */
+    public boolean columnGapNormal = false;
+
+    /** CrystalGUI: whether {@code row-gap} is {@code normal}. @see #columnGapNormal */
+    public boolean rowGapNormal = false;
 
     /**
      * Defines the size of implicitly created rows
@@ -475,8 +477,12 @@ public final class TaffyStyle {
         copy.gridAutoColumns = new ArrayList<>(this.gridAutoColumns);
         copy.gridAutoFlow = this.gridAutoFlow;
         copy.gridTemplateAreas = new ArrayList<>(this.gridTemplateAreas);
-        copy.gridTemplateColumnNames = new ArrayList<>(this.gridTemplateColumnNames);
-        copy.gridTemplateRowNames = new ArrayList<>(this.gridTemplateRowNames);
+        copy.gridTemplateColumnNames = this.gridTemplateColumnNames;
+        copy.gridTemplateRowNames = this.gridTemplateRowNames;
+        copy.gridTemplateColumnsSubgrid = this.gridTemplateColumnsSubgrid;
+        copy.gridTemplateRowsSubgrid = this.gridTemplateRowsSubgrid;
+        copy.columnGapNormal = this.columnGapNormal;
+        copy.rowGapNormal = this.rowGapNormal;
         copy.gridRow = this.gridRow.copy();
         copy.gridColumn = this.gridColumn.copy();
         return copy;

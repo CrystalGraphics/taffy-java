@@ -1,0 +1,761 @@
+package dev.vfyjxf.taffy.tree.grid;
+
+import dev.vfyjxf.taffy.geometry.AbsoluteAxis;
+import dev.vfyjxf.taffy.geometry.FloatPoint;
+import dev.vfyjxf.taffy.geometry.FloatRect;
+import dev.vfyjxf.taffy.geometry.FloatSize;
+import dev.vfyjxf.taffy.geometry.TaffyLine;
+import dev.vfyjxf.taffy.geometry.TaffyRect;
+import dev.vfyjxf.taffy.geometry.TaffySize;
+import dev.vfyjxf.taffy.style.AlignContent;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.AvailableSpace;
+import dev.vfyjxf.taffy.style.BoxGenerationMode;
+import dev.vfyjxf.taffy.style.BoxSizing;
+import dev.vfyjxf.taffy.style.GridPlacement;
+import dev.vfyjxf.taffy.style.LengthPercentageAuto;
+import dev.vfyjxf.taffy.style.Overflow;
+import dev.vfyjxf.taffy.style.SubgridLineNames;
+import dev.vfyjxf.taffy.style.TaffyDimension;
+import dev.vfyjxf.taffy.style.TaffyDirection;
+import dev.vfyjxf.taffy.style.TaffyDisplay;
+import dev.vfyjxf.taffy.style.TaffyPosition;
+import dev.vfyjxf.taffy.style.TaffyStyle;
+import dev.vfyjxf.taffy.tree.Layout;
+import dev.vfyjxf.taffy.tree.LayoutComputer;
+import dev.vfyjxf.taffy.tree.LayoutInput;
+import dev.vfyjxf.taffy.tree.LayoutOutput;
+import dev.vfyjxf.taffy.tree.NodeId;
+import dev.vfyjxf.taffy.tree.RunMode;
+import dev.vfyjxf.taffy.tree.SizingMode;
+import dev.vfyjxf.taffy.tree.TaffyTree;
+import dev.vfyjxf.taffy.util.ContentSizeUtil;
+import dev.vfyjxf.taffy.util.Resolve;
+import dev.vfyjxf.taffy.util.TaffyMath;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static dev.vfyjxf.taffy.geometry.AbsoluteAxis.HORIZONTAL;
+import static dev.vfyjxf.taffy.geometry.AbsoluteAxis.VERTICAL;
+import static java.lang.Float.NaN;
+
+/**
+ * Lays out one grid container.
+ *
+ * <pre>{@code
+ * LayoutOutput output = new Grid(layoutComputer, node, inputs).compute();
+ * }</pre>
+ *
+ * <p>Ported from Taffy's {@code compute/grid/mod.rs} and {@code alignment.rs}, MIT: place the items, size the columns,
+ * size the rows, size either again where the other changed what it needs, then line the tracks and the items up.</p>
+ *
+ * <p>Subgrids are CrystalGUI's. While a grid sizes its tracks, each item that shares them has a {@code Grid} of its own
+ * that only knows its items' places. Those items join the ones being sized. The subgrid's own layout then starts from
+ * tracks that are already placed ({@link SubgridTracks}).</p>
+ */
+public final class Grid {
+
+    private static final TaffyLine<Boolean> NO_COLLAPSE = new TaffyLine<>(false, false);
+
+    private final LayoutComputer layout;
+    private final TaffyTree tree;
+    private final NodeId node;
+    private final TaffyStyle style;
+    private final LayoutInput inputs;
+    private final boolean rightToLeft;
+    private final Map<Long, Float> inheritedShims;
+
+    private final FloatRect padding;
+    private final FloatRect border;
+    /** Border, padding and scrollbar. */
+    private final FloatRect inset;
+    private final float scrollbarWidth;
+    private final float scrollbarHeight;
+    private final FloatSize paddingBorder;
+    private final FloatSize min;
+    private final FloatSize max;
+    /** Its size where its parent or its style says it, before and after its limits. */
+    private final FloatSize wanted;
+    private final FloatSize outer;
+    private final FloatSize innerMin;
+    private final FloatSize innerMax;
+    private final TaffySize<AvailableSpace> available;
+
+    private final GridAxis columns;
+    private final GridAxis rows;
+    private GridNames names;
+    private final List<GridItem> items = new ArrayList<>();
+    private boolean anySubgrids;
+    private Map<Long, Float> shims = Map.of();
+
+    public Grid(LayoutComputer layout, NodeId node, LayoutInput inputs) {
+        this(layout, node, inputs, layout.getTree().subgridTracks(node));
+    }
+
+    private Grid(LayoutComputer layout, NodeId node, LayoutInput inputs, SubgridTracks shared) {
+        this.layout = layout;
+        this.tree = layout.getTree();
+        this.node = node;
+        this.style = tree.getStyle(node);
+        this.inputs = inputs;
+        this.rightToLeft = layout.resolveDirection(node) == TaffyDirection.RTL;
+        this.inheritedShims = shared == null ? Map.of() : shared.baselineShims;
+
+        FloatSize parent = inputs.parentSize();
+        padding = Resolve.resolveRectOrZero(style.getPadding(), parent.width);
+        border = Resolve.resolveRectOrZero(style.getBorder(), parent.width);
+        FloatRect edges = padding.add(border);
+        paddingBorder = edges.sumAxes();
+        scrollbarWidth = style.getOverflow().y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f;
+        scrollbarHeight = style.getOverflow().x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f;
+        inset = new FloatRect(edges.left + (rightToLeft ? scrollbarWidth : 0f),
+            edges.right + (rightToLeft ? 0f : scrollbarWidth), edges.top, edges.bottom + scrollbarHeight);
+
+        FloatSize adjustment = style.getBoxSizing() == BoxSizing.CONTENT_BOX ? paddingBorder : FloatSize.zero();
+        min = resolve(style.getMinSize(), parent, adjustment);
+        max = resolve(style.getMaxSize(), parent, adjustment);
+        FloatSize preferred = inputs.sizingMode() == SizingMode.INHERENT_SIZE
+            ? resolve(style.getSize(), parent, adjustment) : FloatSize.none();
+        FloatSize known = inputs.knownDimensions();
+        wanted = new FloatSize(Float.isNaN(known.width) ? preferred.width : known.width,
+            Float.isNaN(known.height) ? preferred.height : known.height);
+        outer = limited(wanted);
+        FloatSize insets = inset.sumAxes();
+        innerMin = Resolve.maybeSubSize(min, insets);
+        innerMax = Resolve.maybeSubSize(max, insets);
+        available = new TaffySize<>(
+            available(outer.width, inputs.availableSpace().width, min.width, max.width, paddingBorder.width, insets.width),
+            available(outer.height, inputs.availableSpace().height, min.height, max.height, paddingBorder.height, insets.height));
+
+        columns = axis(HORIZONTAL, shared == null ? null : shared.columns);
+        rows = axis(VERTICAL, shared == null ? null : shared.rows);
+    }
+
+    private FloatSize resolve(TaffySize<TaffyDimension> size, FloatSize parent, FloatSize adjustment) {
+        return Resolve.maybeAddSize(Resolve.maybeApplyAspectRatio(Resolve.maybeResolveSize(size, parent),
+            style.getAspectRatio()), adjustment);
+    }
+
+    private FloatSize limited(FloatSize size) {
+        return Resolve.maybeMaxSize(Resolve.maybeClampSize(size, min, max), paddingBorder);
+    }
+
+    private static AvailableSpace available(float outer, AvailableSpace offered, float min, float max, float least,
+                                            float inset) {
+        if (Float.isNaN(outer)) {
+            if (!offered.isDefinite()) return offered;
+            outer = Math.max(TaffyMath.clamp(offered.getValue(), min, max), least);
+        }
+        return AvailableSpace.definite(outer - inset);
+    }
+
+    private GridAxis axis(AbsoluteAxis of, SubgridAxis inherited) {
+        boolean across = of == HORIZONTAL;
+        TemplateTracks template = new TemplateTracks(style, of);
+        GridAxis axis = new GridAxis(of, template);
+        axis.gapNormal = across ? style.columnGapNormal : style.rowGapNormal;
+        SubgridLineNames own = across ? style.gridTemplateColumnsSubgrid : style.gridTemplateRowsSubgrid;
+        if (own != null && inherited != null) axis.inherited = inherited;
+        FloatRect margin = Resolve.resolveRectLpaOrZero(style.getMargin(), inputs.parentSize().width);
+        axis.edgeStart = across ? rightToLeft ? margin.right + inset.right : margin.left + inset.left : margin.top + inset.top;
+        axis.edgeEnd = across ? rightToLeft ? margin.left + inset.left : margin.right + inset.right : margin.bottom + inset.bottom;
+        return axis;
+    }
+
+    private GridAxis axis(AbsoluteAxis axis) {
+        return axis == HORIZONTAL ? columns : rows;
+    }
+
+    // Building
+
+    /** The grid of {@code item}, one of {@code parent}'s that shares its tracks: its items, for the parent to size. */
+    private static Grid of(Grid parent, GridItem item, SubgridTracks shared) {
+        LayoutInput inputs = new LayoutInput(RunMode.PERFORM_LAYOUT, SizingMode.INHERENT_SIZE, parent.inputs.axis(),
+            FloatSize.none(), FloatSize.none(), new TaffySize<>(AvailableSpace.MAX_CONTENT, AvailableSpace.MAX_CONTENT),
+            NO_COLLAPSE);
+        Grid grid = new Grid(parent.layout, item.node, inputs, shared);
+        for (AbsoluteAxis axis : AbsoluteAxis.values()) {
+            if (!item.span(axis).subgrid) continue;
+            GridAxis along = grid.axis(axis);
+            along.owner = parent.axis(axis);
+            along.self = item;
+            along.opposite = axis == HORIZONTAL && grid.rightToLeft != parent.rightToLeft;
+        }
+        grid.build();
+        return grid;
+    }
+
+    private void build() {
+        FloatSize insets = inset.sumAxes();
+        for (AbsoluteAxis of : AbsoluteAxis.values()) {
+            GridAxis axis = axis(of);
+            if (axis.inherited != null) continue;
+            float size = outer.get(of);
+            boolean filled = !Float.isNaN(size) || !Float.isNaN(max.get(of));
+            if (Float.isNaN(size)) size = Float.isNaN(max.get(of)) ? min.get(of) : max.get(of);
+            size = Math.max(TaffyMath.clamp(size, min.get(of), max.get(of)), paddingBorder.get(of));
+            axis.template.resolve(Float.isNaN(size) ? NaN : size - insets.get(of), filled);
+        }
+        names = new GridNames(style, columns.template.components, columns.template.repeats, rows.template.components,
+            rows.template.repeats, columns.inherited, rows.inherited);
+        int explicitColumns = explicit(columns), explicitRows = explicit(rows);
+
+        List<NodeId> children = tree.getChildren(node);
+        for (int i = 0; i < children.size(); i++) {
+            NodeId child = children.get(i);
+            TaffyStyle childStyle = tree.getStyle(child);
+            if (childStyle.getBoxGenerationMode() == BoxGenerationMode.NONE
+                || childStyle.getPosition() == TaffyPosition.ABSOLUTE) continue;
+            GridItem item = new GridItem(child, childStyle, i, style.getAlignItems(), style.justifyItems);
+            item.wantedColumns = wanted(columns, item, childStyle.gridColumn, childStyle.gridTemplateColumnsSubgrid);
+            item.wantedRows = wanted(rows, item, childStyle.gridRow, childStyle.gridTemplateRowsSubgrid);
+            anySubgrids |= item.isSubgrid();
+            items.add(item);
+        }
+        Set<AbsoluteAxis> shared = EnumSet.noneOf(AbsoluteAxis.class);
+        if (columns.inherited != null) shared.add(HORIZONTAL);
+        if (rows.inherited != null) shared.add(VERTICAL);
+        CellOccupancy cells = GridPlacer.place(items, explicitColumns, explicitRows, style.gridAutoFlow, shared);
+        track(columns, cells);
+        track(rows, cells);
+        for (GridItem item : items) {
+            columns.cover(item);
+            rows.cover(item);
+        }
+        if (!anySubgrids) return;
+        for (GridItem item : items) {
+            if (item.isSubgrid()) item.grid = of(this, item, handed(item, Map.of()));
+        }
+    }
+
+    private int explicit(GridAxis axis) {
+        int tracks = axis.inherited != null ? axis.inherited.span
+            : Math.min(TrackCounts.MAX_TRACKS, Math.max(axis.template.count, names.areaTracks(axis.axis)));
+        names.setExplicit(axis.axis, tracks);
+        return tracks;
+    }
+
+    private Placement wanted(GridAxis axis, GridItem item, TaffyLine<GridPlacement> placement,
+                             SubgridLineNames subgrid) {
+        Placement wanted = names.resolve(axis.axis, placement);
+        if (subgrid != null && item.style.getDisplay() == TaffyDisplay.GRID) {
+            item.span(axis.axis).subgrid = true;
+            if (!wanted.hasSpan()) wanted.automaticSpan = subgrid.automaticSpan();
+        }
+        if (axis.inherited != null && !wanted.isDefinite()) wanted.clampTo(axis.inherited.span);
+        return wanted;
+    }
+
+    private void track(GridAxis axis, CellOccupancy cells) {
+        TrackCounts counts = cells.counts(axis.axis);
+        if (axis.inherited != null) {
+            int span = axis.inherited.span;
+            for (GridItem item : items) {
+                GridSpan at = item.span(axis.axis);
+                int start = Math.max(0, Math.min(span - 1, at.start));
+                at.place(start, Math.max(start + 1, Math.min(span, at.end)));
+            }
+            counts = new TrackCounts(0, span, 0);
+        }
+        axis.counts = counts;
+        if (axis.owner != null) {
+            axis.share();
+            return;
+        }
+        axis.own(axis.template.build(counts, cells, axis.axis));
+        float size = outer.get(axis.axis);
+        axis.list.innerSize = Float.isNaN(size) ? NaN : size - inset.sumAxes().get(axis.axis);
+        if (axis.inherited != null && axis.inherited.starts != null) {
+            axis.placed = true;
+            axis.place();
+        }
+    }
+
+    // Sizing
+
+    /** Every item on {@code axis}' tracks, subgrids' items included, with the edges the subgrids add to them. */
+    private List<GridItem> sharing(AbsoluteAxis axis) {
+        if (!anySubgrids) return items;
+        List<GridItem> all = new ArrayList<>(items.size() * 2);
+        collect(axis, all, null);
+        return all;
+    }
+
+    /** @param edges gets what the subgrids have at each track, or null */
+    private void collect(AbsoluteAxis axis, List<GridItem> into, float[] edges) {
+        for (GridItem item : items) {
+            if (!item.span(axis).subgrid) {
+                into.add(item);
+                continue;
+            }
+            GridAxis shared = item.grid.axis(axis);
+            for (GridItem inner : item.grid.items) shared.addEdges(inner);
+            if (edges != null) shared.addEdges(edges);
+            item.grid.collect(axis, into, edges);
+        }
+    }
+
+    private void size(AbsoluteAxis axis) {
+        GridAxis along = axis(axis), across = axis(axis.other());
+        if (!along.ownsTracks()) return;
+        List<GridItem> all = items;
+        float[] edges = null;
+        if (anySubgrids) {
+            all = new ArrayList<>(items.size() * 2);
+            edges = new float[along.list.tracks.length];
+            collect(axis, all, edges);
+        }
+        for (GridItem item : all) item.span(axis).readTracks();
+        for (GridItem item : all) item.span(axis.other()).readTracks();
+        TrackSizing.run(layout, axis, along.list, all, innerMin.get(axis), innerMax.get(axis), available.get(axis),
+            alignment(axis), across.list, alignment(axis.other()), edges);
+    }
+
+    private AlignContent alignment(AbsoluteAxis axis) {
+        AlignContent alignment = axis == HORIZONTAL ? style.justifyContent : style.alignContent;
+        return alignment == null || alignment == AlignContent.AUTO ? AlignContent.STRETCH : alignment;
+    }
+
+    /** Tells each subgrid what it shares, as far as it is known, so it can be measured and laid out. */
+    private void hand() {
+        if (!anySubgrids) return;
+        for (GridItem item : items) {
+            if (!item.isSubgrid()) continue;
+            tree.setSubgridTracks(item.node, handed(item, rows.inherited != null ? inheritedShims : shims));
+            item.grid.shims = shims;
+            item.grid.hand();
+        }
+    }
+
+    private SubgridTracks handed(GridItem item, Map<Long, Float> shims) {
+        boolean opposite = rightToLeft != (layout.resolveDirection(item.node) == TaffyDirection.RTL);
+        return new SubgridTracks(item.span(HORIZONTAL).subgrid ? columns.hand(names, item, opposite) : null,
+            item.span(VERTICAL).subgrid ? rows.hand(names, item, false) : null, shims);
+    }
+
+    /** Sizes the columns of each subgrid that shares only rows, whose items need their widths before those are sized. */
+    private void sizeSubgridColumns() {
+        if (!anySubgrids) return;
+        for (GridItem item : items) {
+            if (!item.span(VERTICAL).subgrid) continue;
+            Grid grid = item.grid;
+            if (!item.span(HORIZONTAL).subgrid) {
+                float width = item.width(layout, new FloatSize(item.span(HORIZONTAL).sizedLength(), NaN));
+                grid.outer.width = width;
+                grid.columns.list.innerSize = width - grid.inset.horizontalAxisSum();
+                grid.available.width = AvailableSpace.definite(grid.columns.list.innerSize);
+                for (GridItem inner : grid.sharing(HORIZONTAL)) inner.forget(HORIZONTAL);
+                grid.size(HORIZONTAL);
+                grid.hand();
+            }
+            grid.sizeSubgridColumns();
+        }
+    }
+
+    /** Works out how far each item with {@code align-self: baseline} moves down to its row's baseline. */
+    private void alignBaselines() {
+        if (rows.placed) {
+            for (GridItem item : items) item.setBaselineShim(inheritedShims.getOrDefault(item.node.getId(), 0f));
+            return;
+        }
+        Map<Integer, List<GridItem>> byRow = null;
+        for (GridItem item : sharing(VERTICAL)) {
+            if (!item.alignsBaseline()) continue;
+            if (byRow == null) byRow = new HashMap<>();
+            byRow.computeIfAbsent(item.span(VERTICAL).from, row -> new ArrayList<>()).add(item);
+        }
+        if (byRow == null) return;
+        if (anySubgrids) shims = new HashMap<>();
+        for (List<GridItem> row : byRow.values()) {
+            float[] baselines = new float[row.size()];
+            float lowest = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < baselines.length && baselines.length > 1; i++) {
+                GridItem item = row.get(i);
+                item.setBaselineShim(0f);
+                FloatSize area = new FloatSize(item.span(HORIZONTAL).sizedLength(), NaN);
+                float room = GridItem.room(area.width, item.margins(area.width).width);
+                LayoutOutput output = layout.performChildLayout(item.node, item.known(area), area,
+                    new TaffySize<>(AvailableSpace.definite(room), AvailableSpace.minContent()), SizingMode.INHERENT_SIZE,
+                    NO_COLLAPSE);
+                float baseline = output.firstBaselines().y;
+                baselines[i] = item.span(VERTICAL).extraStart + Resolve.resolveLpaOrZero(item.style.getMargin().top, area.width)
+                    + (Float.isNaN(baseline) ? output.size().height : baseline);
+                lowest = Math.max(lowest, baselines[i]);
+            }
+            for (int i = 0; i < baselines.length && baselines.length > 1; i++) {
+                GridItem item = row.get(i);
+                item.setBaselineShim(lowest - baselines[i]);
+                item.forget(VERTICAL);
+                if (anySubgrids) shims.put(item.node.getId(), item.baselineShim);
+            }
+        }
+        hand();
+    }
+
+    private void afterColumns() {
+        hand();
+        sizeSubgridColumns();
+        alignBaselines();
+    }
+
+    /** Whether any item asks for something else along {@code axis} now that the other one is sized. */
+    private boolean contributionsChanged(AbsoluteAxis axis) {
+        if (!axis(axis).ownsTracks()) return false;
+        boolean changed = false;
+        for (GridItem item : sharing(axis)) {
+            if (item.span(axis).crossesIntrinsic) changed |= item.remeasure(layout, axis);
+        }
+        return changed;
+    }
+
+    private void forget(AbsoluteAxis axis) {
+        for (GridItem item : sharing(axis)) item.forget(axis);
+    }
+
+    private float outerSize(AbsoluteAxis axis) {
+        float size = wanted.get(axis);
+        if (Float.isNaN(size)) size = axis(axis).list.total() + inset.sumAxes().get(axis);
+        return Math.max(TaffyMath.clamp(size, min.get(axis), max.get(axis)), paddingBorder.get(axis));
+    }
+
+    public LayoutOutput compute() {
+        boolean measuring = inputs.runMode() == RunMode.COMPUTE_SIZE;
+        if (measuring && !Float.isNaN(outer.width) && !Float.isNaN(outer.height)) return LayoutOutput.fromOuterSize(outer);
+
+        build();
+        hand();
+        size(HORIZONTAL);
+        if (Float.isNaN(columns.list.innerSize)) columns.list.innerSize = columns.list.total();
+        afterColumns();
+        for (GridItem item : sharing(VERTICAL)) item.forgetArea();
+        size(VERTICAL);
+
+        FloatSize size = new FloatSize(outerSize(HORIZONTAL), outerSize(VERTICAL));
+        FloatSize content = content(size);
+        sizeAgain(size, content);
+        if (measuring) return LayoutOutput.fromOuterSize(size);
+        if (columns.ownsTracks()) align(columns, content.width);
+        if (rows.ownsTracks()) align(rows, content.height);
+        origins(size);
+        hand();
+
+        for (GridItem item : items) place(item);
+        placeRest(size);
+        if (tree.watchingGridTracks(node)) tree.setGridTracks(node, trackLines());
+        return LayoutOutput.fromSizesAndBaselines(size, contentSize(), new FloatPoint(NaN, baseline()));
+    }
+
+    private FloatSize content(FloatSize size) {
+        return new FloatSize(Math.max(0f, size.width - inset.horizontalAxisSum()),
+            Math.max(0f, size.height - inset.verticalAxisSum()));
+    }
+
+    /** Sizes an axis again where a percentage now has something to be of, or the other axis changed what an item needs. */
+    private void sizeAgain(FloatSize size, FloatSize content) {
+        if (columns.ownsTracks()) columns.list.innerSize = content.width;
+        if (rows.ownsTracks()) rows.list.innerSize = content.height;
+        hand();
+        boolean percentColumns = columns.list.usesPercentage(), percentRows = rows.list.usesPercentage();
+        boolean columnsAgain = columns.ownsTracks() && Float.isNaN(outer.width) && percentColumns;
+        boolean columnsChanged = false, rowsChanged = false;
+        if (columnsAgain) forget(HORIZONTAL);
+        else columnsChanged = contributionsChanged(HORIZONTAL);
+        boolean rowsAgain = rows.ownsTracks() && Float.isNaN(outer.height) && percentRows;
+        if (rowsAgain) forget(VERTICAL);
+        if (columnsAgain || columnsChanged) {
+            size(HORIZONTAL);
+            afterColumns();
+            if (!rowsAgain) rowsChanged = contributionsChanged(VERTICAL);
+        }
+        if (rowsAgain || rowsChanged) size(VERTICAL);
+        if (columnsChanged && !percentColumns) size.width = outerSize(HORIZONTAL);
+        if (rowsChanged && !percentRows) size.height = outerSize(VERTICAL);
+        FloatSize now = content(size);
+        content.width = now.width;
+        content.height = now.height;
+    }
+
+    // Lining up
+
+    private float firstTrack(GridAxis axis) {
+        return axis.axis == HORIZONTAL ? alignedColumns : alignedRows;
+    }
+
+    private float alignedColumns;
+    private float alignedRows;
+
+    /** {@code justify-content} and {@code align-content}. */
+    private void align(GridAxis axis, float content) {
+        TrackList list = axis.list;
+        int tracks = 0;
+        for (GridTrack track : list.tracks) {
+            if (!track.gutter && !track.collapsed) tracks++;
+        }
+        float free = content - list.total(), first = 0f, between = 0f;
+        AlignContent alignment = alignment(axis.axis);
+        if (tracks <= 1 || free <= 0f) {
+            alignment = switch (alignment) {
+                case STRETCH, SPACE_BETWEEN -> AlignContent.START;
+                case SPACE_AROUND, SPACE_EVENLY -> free < 0f ? AlignContent.START : AlignContent.CENTER;
+                default -> alignment;
+            };
+        }
+        switch (alignment) {
+            case END, FLEX_END -> first = free;
+            case CENTER -> first = free / 2f;
+            case SPACE_BETWEEN -> between = free / (tracks - 1);
+            case SPACE_AROUND -> {
+                between = free / tracks;
+                first = between / 2f;
+            }
+            case SPACE_EVENLY -> first = between = free / (tracks + 1);
+            default -> {
+            }
+        }
+        list.position(between);
+        if (axis.axis == HORIZONTAL) alignedColumns = first;
+        else alignedRows = first;
+    }
+
+    private void origins(FloatSize size) {
+        if (columns.placed) {
+            float margin = columns.edgeStart - (rightToLeft ? inset.right : inset.left);
+            columns.list.origin(rightToLeft ? size.width + margin : -margin, rightToLeft);
+        } else {
+            columns.list.origin(rightToLeft ? size.width - inset.right - firstTrack(columns) : inset.left + firstTrack(columns),
+                rightToLeft);
+        }
+        rows.list.origin(rows.placed ? inset.top - rows.edgeStart : inset.top + firstTrack(rows), false);
+    }
+
+    private static AlignItems alignment(AlignItems alignment, boolean sized) {
+        return alignment != AlignItems.AUTO ? alignment : sized ? AlignItems.START : AlignItems.STRETCH;
+    }
+
+    /** Lays an item out in its cells. */
+    private void place(GridItem item) {
+        GridSpan across = item.span(HORIZONTAL), down = item.span(VERTICAL);
+        FloatSize area = new FloatSize(across.list.extent(across), down.list.extent(down));
+        float start = across.list.physical(across.list.tracks[across.from + 1].position);
+        place(item, rightToLeft ? start - area.width : start, down.list.physical(down.list.tracks[down.from + 1].position), area, false);
+    }
+
+    private void place(GridItem item, float left, float top, FloatSize area, boolean absolute) {
+        TaffyStyle style = item.style;
+        float ratio = style.getAspectRatio();
+        FloatRect inset = Resolve.maybeResolveRectLpa(style.getInset(), area.width);
+        inset.top = style.getInset().top.maybeResolve(area.height);
+        inset.bottom = style.getInset().bottom.maybeResolve(area.height);
+        FloatRect padding = Resolve.resolveRectOrZero(style.getPadding(), area.width);
+        FloatRect border = Resolve.resolveRectOrZero(style.getBorder(), area.width);
+        FloatSize edges = padding.add(border).sumAxes();
+        FloatSize adjustment = style.getBoxSizing() == BoxSizing.CONTENT_BOX ? edges : FloatSize.zero();
+        FloatSize size = Resolve.maybeAddSize(Resolve.maybeApplyAspectRatio(
+            Resolve.maybeResolveSize(style.getSize(), area), ratio), adjustment);
+        FloatSize min = Resolve.maybeAddSize(Resolve.maybeResolveSize(style.getMinSize(), area), adjustment);
+        min = Resolve.maybeApplyAspectRatio(new FloatSize(Float.isNaN(min.width) ? edges.width : Math.max(min.width, edges.width),
+            Float.isNaN(min.height) ? edges.height : Math.max(min.height, edges.height)), ratio);
+        FloatSize max = Resolve.maybeAddSize(Resolve.maybeApplyAspectRatio(
+            Resolve.maybeResolveSize(style.getMaxSize(), area), ratio), adjustment);
+
+        TaffyDimension widthStyle = style.getSize().width, heightStyle = style.getSize().height;
+        boolean keywordWidth = GridItem.isKeyword(widthStyle), keywordHeight = GridItem.isKeyword(heightStyle);
+        AlignItems justify = alignment(item.justifySelf, absolute || !Float.isNaN(size.width) || keywordWidth || style.getItemIsReplaced());
+        AlignItems align = alignment(item.alignSelf, absolute || !Float.isNaN(size.height) || keywordHeight
+            || !Float.isNaN(ratio) || style.getItemIsReplaced());
+
+        TaffyRect<LengthPercentageAuto> marginStyle = style.getMargin();
+        FloatRect margin = Resolve.maybeResolveRectLpa(marginStyle, area.width);
+        FloatRect fixed = Resolve.resolveRectLpaOrZero(marginStyle, area.width);
+        float roomWidth = Math.max(0f, area.width - fixed.horizontalAxisSum());
+        float roomHeight = Math.max(0f, area.height - fixed.verticalAxisSum() - item.baselineShim);
+
+        float width = size.width, height = size.height;
+        if (item.span(HORIZONTAL).subgrid && !absolute) {
+            width = roomWidth;
+        } else if (Float.isNaN(width)) {
+            if (absolute && !Float.isNaN(inset.left) && !Float.isNaN(inset.right) && !keywordWidth) {
+                width = Math.max(0f, roomWidth - inset.left - inset.right);
+            } else if (keywordWidth) {
+                width = widthStyle.isStretch() ? roomWidth
+                    : layout.resolveContentWidth(item.node, widthStyle, size, area, roomWidth).width;
+            } else if (!absolute && justify == AlignItems.STRETCH && !Float.isNaN(margin.left) && !Float.isNaN(margin.right)) {
+                width = roomWidth;
+            }
+        }
+        FloatSize both = Resolve.maybeApplyAspectRatio(new FloatSize(width, height), ratio);
+        width = both.width;
+        height = both.height;
+        if (item.span(VERTICAL).subgrid && !absolute) {
+            height = roomHeight;
+        } else if (Float.isNaN(height)) {
+            if (absolute && !Float.isNaN(inset.top) && !Float.isNaN(inset.bottom) && !keywordHeight) {
+                height = Math.max(0f, roomHeight - inset.top - inset.bottom);
+            } else if (keywordHeight) {
+                if (heightStyle.isStretch()) height = roomHeight;
+            } else if (!absolute && align == AlignItems.STRETCH && !Float.isNaN(margin.top) && !Float.isNaN(margin.bottom)) {
+                height = roomHeight;
+            }
+        }
+        both = Resolve.maybeClampSize(Resolve.maybeApplyAspectRatio(new FloatSize(width, height), ratio), min, max);
+        if (!absolute) {
+            if (item.span(HORIZONTAL).subgrid) both.width = roomWidth;
+            if (item.span(VERTICAL).subgrid) both.height = roomHeight;
+        }
+
+        TaffySize<AvailableSpace> space = new TaffySize<>(AvailableSpace.definite(roomWidth), AvailableSpace.definite(roomHeight));
+        if (absolute && (Float.isNaN(both.width) || Float.isNaN(both.height))) {
+            FloatSize measured = layout.measureChildSize(item.node, both, area, space, SizingMode.INHERENT_SIZE, NO_COLLAPSE);
+            boolean byContent = Float.isNaN(both.height);
+            both = Resolve.maybeClampSize(new FloatSize(Float.isNaN(both.width) ? measured.width : both.width,
+                byContent ? measured.height : both.height), min, max);
+            // left unknown, so a percentage height inside has nothing to be of
+            if (byContent && both.height == measured.height) both.height = NaN;
+        }
+        LayoutOutput output = layout.performChildLayout(item.node, both, area, space, SizingMode.INHERENT_SIZE, NO_COLLAPSE);
+        width = Float.isNaN(both.width) ? TaffyMath.clamp(output.size().width, min.width, max.width) : both.width;
+        height = Float.isNaN(both.height) ? TaffyMath.clamp(output.size().height, min.height, max.height) : both.height;
+
+        float x = left + within(area.width, width, justify, inset.left, inset.right, margin.left, margin.right, 0f,
+            absolute, rightToLeft);
+        float y = top + within(area.height, height, align, inset.top, inset.bottom, margin.top, margin.bottom,
+            item.baselineShim, absolute, false);
+        float baseline = output.firstBaselines().y;
+        item.containerBaseline = y + (Float.isNaN(baseline) ? height : baseline);
+        if (style.getPosition() == TaffyPosition.RELATIVE) {
+            boolean fromRight = Float.isNaN(inset.left) || rightToLeft && !Float.isNaN(inset.right);
+            x += !fromRight ? inset.left : Float.isNaN(inset.right) ? 0f : -inset.right;
+            y += !Float.isNaN(inset.top) ? inset.top : Float.isNaN(inset.bottom) ? 0f : -inset.bottom;
+        }
+        resolveAuto(margin, area, width, height, item.baselineShim);
+        tree.setUnroundedLayout(item.node, new Layout(item.order, new FloatPoint(x, y), new FloatSize(width, height),
+            output.contentSize(), new FloatSize(style.getOverflow().y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f,
+            style.getOverflow().x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f), border, padding, margin));
+    }
+
+    /** What each {@code auto} margin came to. */
+    private static void resolveAuto(FloatRect margin, FloatSize area, float width, float height, float shim) {
+        float left = margin.left, right = margin.right, top = margin.top, bottom = margin.bottom;
+        margin.left = autoMargin(left, right, area.width - width);
+        margin.right = autoMargin(right, left, area.width - width);
+        margin.top = autoMargin(top, bottom, area.height - height - shim);
+        margin.bottom = autoMargin(bottom, top, area.height - height - shim);
+    }
+
+    private static float autoMargin(float margin, float other, float free) {
+        if (!Float.isNaN(margin)) return margin;
+        return Float.isNaN(other) ? Math.max(0f, free) / 2f : Math.max(0f, free - other);
+    }
+
+    /** Where a box of {@code size} starts in an area, by its insets, its {@code auto} margins or its alignment. */
+    private static float within(float area, float size, AlignItems alignment, float insetStart, float insetEnd,
+                                float marginStart, float marginEnd, float shim, boolean absolute, boolean reversed) {
+        area = Math.max(area, 0f);
+        float fixedStart = (Float.isNaN(marginStart) ? 0f : marginStart) + shim, fixedEnd = Float.isNaN(marginEnd) ? 0f : marginEnd;
+        if (absolute && !(Float.isNaN(insetStart) && Float.isNaN(insetEnd))) {
+            boolean fromEnd = Float.isNaN(insetStart) || reversed && !Float.isNaN(insetEnd);
+            return fromEnd ? area - insetEnd - size - fixedEnd : insetStart + fixedStart;
+        }
+        float start = autoMargin(marginStart, marginEnd, area - size - shim) + shim;
+        float end = autoMargin(marginEnd, marginStart, area - size - shim);
+        boolean atEnd = switch (alignment) {
+            case END, FLEX_END -> !reversed;
+            default -> reversed;
+        };
+        if (alignment == AlignItems.CENTER) return (area - size + start - end) / 2f;
+        return atEnd ? area - size - end : start;
+    }
+
+    /** Hidden children, and the absolutely positioned ones. */
+    private void placeRest(FloatSize size) {
+        List<NodeId> children = tree.getChildren(node);
+        for (int i = 0; i < children.size(); i++) {
+            NodeId child = children.get(i);
+            TaffyStyle childStyle = tree.getStyle(child);
+            if (childStyle.getBoxGenerationMode() == BoxGenerationMode.NONE) {
+                tree.setUnroundedLayout(child, Layout.withOrder(i));
+                layout.performChildLayout(child, FloatSize.none(), FloatSize.none(),
+                    new TaffySize<>(AvailableSpace.MAX_CONTENT, AvailableSpace.MAX_CONTENT), SizingMode.INHERENT_SIZE, NO_COLLAPSE);
+            } else if (childStyle.getPosition() == TaffyPosition.ABSOLUTE) {
+                FloatRect area = absoluteArea(childStyle, size);
+                place(new GridItem(child, childStyle, i, style.getAlignItems(), style.justifyItems), area.left, area.top,
+                    new FloatSize(area.right - area.left, area.bottom - area.top), true);
+            }
+        }
+    }
+
+    /** The cells an absolutely positioned child names; along an axis it doesn't, or where they aren't there, the padding box. */
+    private FloatRect absoluteArea(TaffyStyle child, FloatSize size) {
+        Placement across = names.resolve(HORIZONTAL, child.gridColumn), down = names.resolve(VERTICAL, child.gridRow);
+        float left = border.left + (rightToLeft ? scrollbarWidth : 0f);
+        float right = size.width - border.right - (rightToLeft ? 0f : scrollbarWidth);
+        float start = edge(columns, across.absoluteStart(), true, rightToLeft ? right : left);
+        float end = edge(columns, across.absoluteEnd(), false, rightToLeft ? left : right);
+        float top = edge(rows, down.absoluteStart(), true, border.top);
+        float bottom = edge(rows, down.absoluteEnd(), false, size.height - border.bottom - scrollbarHeight);
+        return new FloatRect(rightToLeft ? Math.min(start, end) : start, rightToLeft ? start : Math.max(start, end), top,
+            Math.max(top, bottom));
+    }
+
+    private static float edge(GridAxis axis, int line, boolean start, float otherwise) {
+        int index = line == CellOccupancy.FREE ? -1 : axis.counts.indexOf(line);
+        if (index < 0) return otherwise;
+        GridTrack[] tracks = axis.list.tracks;
+        // the gutters each side of collapsed tracks overlap: an area starts after them all and ends before them all
+        int at = start ? index + 1 : index - 1, step = start ? 2 : -2;
+        if (at < 0 || at >= tracks.length) return axis.list.physical(tracks[index == 0 && tracks.length > 1 ? 1 : index].position);
+        int beside = at;
+        while (beside >= 0 && beside < tracks.length && tracks[beside].collapsed) beside += step;
+        GridTrack track = tracks[beside >= 0 && beside < tracks.length ? beside : at];
+        return axis.list.physical(start ? track.position : track.position + track.baseSize);
+    }
+
+    /** The first row's: an item's there that aligns to it, or else the first item's. */
+    private float baseline() {
+        GridItem best = null;
+        for (GridItem item : items) {
+            if (best == null || item.span(VERTICAL).start < best.span(VERTICAL).start
+                || item.span(VERTICAL).start == best.span(VERTICAL).start && item.alignsBaseline() && !best.alignsBaseline()) {
+                best = item;
+            }
+        }
+        return best == null ? NaN : best.containerBaseline;
+    }
+
+    private FloatSize contentSize() {
+        FloatSize size = FloatSize.zero();
+        for (NodeId child : tree.getChildren(node)) {
+            TaffyStyle childStyle = tree.getStyle(child);
+            if (childStyle.getBoxGenerationMode() == BoxGenerationMode.NONE) continue;
+            Layout placed = tree.getUnroundedLayout(child);
+            if (placed == null) continue;
+            size = ContentSizeUtil.max(size, ContentSizeUtil.computeContentSizeContribution(placed.location(), placed.size(),
+                placed.contentSize() == null ? placed.size() : placed.contentSize(), childStyle.getOverflow()));
+        }
+        return size;
+    }
+
+    private TaffyTree.GridTracks trackLines() {
+        float[][] across = lines(columns.list), down = lines(rows.list);
+        return new TaffyTree.GridTracks(across[0], across[1], down[0], down[1]);
+    }
+
+    /** Each track's left or top and its size, from the left or the top whichever way the axis runs. */
+    private static float[][] lines(TrackList list) {
+        int size = list.tracks.length / 2;
+        float[][] out = new float[2][size];
+        boolean reversed = list.physical(1f) < list.physical(0f);
+        for (int i = 0; i < size; i++) {
+            GridTrack track = list.tracks[2 * i + 1];
+            int at = reversed ? size - 1 - i : i;
+            out[0][at] = list.physical(reversed ? track.position + track.baseSize : track.position);
+            out[1][at] = track.baseSize;
+        }
+        return out;
+    }
+}

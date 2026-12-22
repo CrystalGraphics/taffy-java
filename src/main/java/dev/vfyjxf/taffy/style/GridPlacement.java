@@ -66,21 +66,20 @@ public final class GridPlacement {
 
     /**
      * Creates a named line placement at the first occurrence of the named line.
-     * Equivalent to namedLine(name, 1).
+     * CrystalGUI: an area of that name wins, so grid-column: main is the area's edge and main 1 a line's.
      * @param name The name of the grid line
      */
     public static GridPlacement namedLine(String name) {
-        return namedLine(name, 1);
+        return namedLine(name, 0);
     }
 
     /**
      * Creates a named line placement at the nth occurrence of the named line.
      * @param name The name of the grid line
      * @param nthIndex Which occurrence to use (1-based). Positive counts from start,
-     *                 negative counts from end. 0 is treated as 1.
+     *                 negative counts from end. 0 is a name with no number.
      */
     public static GridPlacement namedLine(String name, int nthIndex) {
-        if (nthIndex == 0) nthIndex = 1;
         return new GridPlacement(Type.NAMED_LINE, 0, name, nthIndex);
     }
 

@@ -221,10 +221,7 @@ Min-content, fit-content and the cross axis are unchanged.
 
 ## 4. Grid placement and track order, width keywords, clamped cross sizes, negative margins (2026-12-10)
 
-- **`GridComputer.generateGridItems`** counts explicit tracks from the expanded templates and the template areas.
-  Upstream counts the flat lists, empty for a template given with `repeat()`, so `1 / -1` spanned one column.
-- **`GridComputer` column sizing** sizes content tracks before flexible ones. After, an `auto` column beside an `fr` one
-  stayed at its min-content width.
+- The grid changes went with `GridComputer`, which section 5 replaces.
 - **`LayoutComputer.resolveContentWidth`**, used by flex and block items: `min-content`, `max-content` and
   `fit-content` widths are measured. Upstream resolves them to nothing, so they read as `auto`.
 - **`FlexboxComputer.generateFlexItems`** clamps a set cross size by its bounds before laying out from it, so an
@@ -232,7 +229,6 @@ Min-content, fit-content and the cross axis are unchanged.
 - **`FlexboxComputer.determineContainerMainSize`** multiplies by the shrink factor it divided by. With `flex-shrink: 0`
   a negative margin was multiplied by the item's own size, collapsing the container.
 
-- **Implicit grid columns** take their sizing function from `grid-auto-columns` when stretching.
 - **`LayoutComputer.contentWidth`** measures with the cache off: the cache doesn't key on the sizing mode, and an
   entry from the measuring pass answered a later layout.
 - **`MeasureFunc.firstBaseline`**, a default method, and leaf outputs carry it, so `align-items: baseline` lines up
@@ -242,13 +238,45 @@ Min-content, fit-content and the cross axis are unchanged.
 
 `com.crystalgui.ui.box.GridPlacementTest` and `ContentSizingTest` (`:core:headlessTest`), `TextMinContentTest` and `TextBaselineTest` (`:core:test`).
 
+## 5. Grid layout, replaced, with subgrid (2026-12-22)
+
+`tree/GridComputer`, `tree/TrackCounts`, `tree/grid/NamedLineResolver` and `style/NamedGridLine` are gone. `tree/grid`
+is a port of Rust Taffy's own grid module (`src/compute/grid`, commit `6552ae5054ca75803adb724dccb2df611c01de94`, MIT, Copyright (c) 2018 Visly Inc.,
+Copyright (c) 2026 Taffy Authors), whose tests it's checked by. The Java port of 1.1.4 matched Chrome on 333 of those 588
+layouts; this one matches 570, and `BrowserLayoutTest` gives the reason for each of the rest.
+
+Added to it, from CSS Grid 2, with Chromium's behaviour where the spec leaves room:
+
+- **Subgrids.** `TaffyStyle.gridTemplateRowsSubgrid` and `gridTemplateColumnsSubgrid` hold a `SubgridLineNames`, null for a
+  grid with tracks of its own. A subgrid's items join the sizing of the grid that owns the tracks (`Grid.collect`), and
+  the sized tracks are handed down in a `SubgridTracks` that `NodeData` keeps. A cached layout is dropped when they change.
+- **`rowGapNormal`, `columnGapNormal`**: a subgrid with a `normal` gap takes its parent's.
+- **Line names per line**: a template's names are lists, `repeat()` has its own, and `GridPlacement.namedLine(name)` with no
+  number looks for an area before a line.
+
+Where it differs from Rust Taffy on purpose:
+
+- A track's percentage is of the container's size only, never of its minimum, as in Chrome.
+- An item is asked again after the other axis is sized only for a size that was used, and only one of them.
+- An item's area is added up from its tracks, not taken from two positions, so a row that only moved keeps its cache.
+
+Outside the grid:
+
+- **`LayoutCache`** doesn't let a size measured at min-content answer for the same size given as known. Rust Taffy has
+  dropped that shortcut altogether.
+- **`LayoutComputer.computeChildLayout`** forgets the tracks of a node that isn't a subgrid any more.
+
+### Covered by
+
+`com.crystalgui.ui.box.BrowserLayoutTest` (Taffy's grid tests and the Web Platform Tests for subgrid, against Chrome's
+own boxes), `SubgridTest` and `GridPlacementTest` (`:core:headlessTest`).
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:
 
 - **`Int2FloatMap.defaultReturnValue`** is what `get` answers for an absent key, and it defaults to
-  `0f`, not `NaN`. `GridComputer` sets it to `NaN` for its fit-content limits precisely so a stored
-  zero is distinguishable from a missing entry.
+  `0f`, not `NaN`.
 - **`Long2ObjectOpenHashMap.remove` shifts, it does not tombstone.** Linear probing ends a chain at
   the first free slot, so blanking a slot mid-chain strands every entry behind it: they are still in
   the table, `get` returns null, `size` is right, and nothing throws. The removal is Knuth 6.4
@@ -260,10 +288,10 @@ Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:
 
 `dev.vfyjxf.taffy.collection.CollectionsTest` (12 assertions' worth, differential against the JDK),
 `:core:test --tests "com.crystalgui.ui.box.*"`, and `prodSmoke` — the four installed Minecraft clients,
-which lay out a full workbench through `GridComputer` and photograph it.
+which lay out a full workbench and photograph it.
 
 ## Grid track lines, for gap decorations
 
 `TaffyTree.watchTracks(node, on)` asks for a grid's track starts and sizes at each layout, and
-`TaffyTree.gridTracks(node)` answers them (`GridComputer`, after `performFinalLayout`). CrystalGUI draws
+`TaffyTree.gridTracks(node)` answers them (`Grid.compute`). CrystalGUI draws
 `column-rule` and `row-rule` between them; a grid nobody watches costs one empty-set check.

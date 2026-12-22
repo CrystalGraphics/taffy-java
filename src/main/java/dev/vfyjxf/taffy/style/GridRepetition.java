@@ -28,11 +28,35 @@ public class GridRepetition {
     private final RepetitionType type;
     private final int count;
     private final List<TrackSizingFunction> tracks;
+    /** CrystalGUI: the names of each line of one repetition, one more set than it has tracks; empty when none is named. */
+    private final List<List<String>> lineNames;
     
     private GridRepetition(RepetitionType type, int count, List<TrackSizingFunction> tracks) {
+        this(type, count, tracks, List.of());
+    }
+
+    private GridRepetition(RepetitionType type, int count, List<TrackSizingFunction> tracks, List<List<String>> lineNames) {
         this.type = type;
         this.count = count;
         this.tracks = tracks;
+        this.lineNames = lineNames;
+    }
+
+    /**
+     * CrystalGUI: this repetition with its lines named, as in {@code repeat(3, [start] 1fr [end])}.
+     *
+     * @param lineNames one set for each line, so one more than the tracks; an unnamed line has an empty set
+     */
+    public GridRepetition named(List<List<String>> lineNames) {
+        if (!lineNames.isEmpty() && lineNames.size() != tracks.size() + 1) {
+            throw new IllegalArgumentException(tracks.size() + " tracks need " + (tracks.size() + 1) + " sets of names");
+        }
+        return new GridRepetition(type, count, tracks, List.copyOf(lineNames));
+    }
+
+    /** CrystalGUI: the names of each line of one repetition, or an empty list. */
+    public List<List<String>> getLineNames() {
+        return lineNames;
     }
     
     /**
@@ -118,7 +142,7 @@ public class GridRepetition {
         GridRepetition that = (GridRepetition) o;
         if (type != that.type) return false;
         if (count != that.count) return false;
-        return Objects.equals(tracks, that.tracks);
+        return Objects.equals(tracks, that.tracks) && lineNames.equals(that.lineNames);
     }
 
     @Override
@@ -126,6 +150,7 @@ public class GridRepetition {
         int result = type.hashCode();
         result = 31 * result + count;
         result = 31 * result + (tracks != null ? tracks.hashCode() : 0);
+        result = 31 * result + lineNames.hashCode();
         return result;
     }
 }

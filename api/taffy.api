@@ -489,12 +489,14 @@ dev/vfyjxf/taffy/style/GridRepetition
   extends java/lang/Object
   method public equals (Ljava/lang/Object;)Z
   method public getCount ()I
+  method public getLineNames ()Ljava/util/List;
   method public getTrackCount ()I
   method public getTracks ()Ljava/util/List;
   method public getType ()Ldev/vfyjxf/taffy/style/GridRepetition$RepetitionType;
   method public hasFixedComponent ()Z
   method public hashCode ()I
   method public isAutoRepetition ()Z
+  method public named (Ljava/util/List;)Ldev/vfyjxf/taffy/style/GridRepetition;
   method public,static autoFill (Ldev/vfyjxf/taffy/style/TrackSizingFunction;)Ldev/vfyjxf/taffy/style/GridRepetition;
   method public,static autoFill (Ljava/util/List;)Ldev/vfyjxf/taffy/style/GridRepetition;
   method public,static autoFit (Ldev/vfyjxf/taffy/style/TrackSizingFunction;)Ldev/vfyjxf/taffy/style/GridRepetition;
@@ -635,15 +637,6 @@ dev/vfyjxf/taffy/style/LengthPercentageAuto$Type
   field public,static,final STRETCH Ldev/vfyjxf/taffy/style/LengthPercentageAuto$Type;
   method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/LengthPercentageAuto$Type;
   method public,static values ()[Ldev/vfyjxf/taffy/style/LengthPercentageAuto$Type;
-dev/vfyjxf/taffy/style/NamedGridLine
-  access public,final
-  extends java/lang/Object
-  method public <init> (Ljava/lang/String;I)V
-  method public equals (Ljava/lang/Object;)Z
-  method public getIndex ()I
-  method public getName ()Ljava/lang/String;
-  method public hashCode ()I
-  method public toString ()Ljava/lang/String;
 dev/vfyjxf/taffy/style/Overflow
   access public,final,enum
   extends java/lang/Enum
@@ -655,6 +648,28 @@ dev/vfyjxf/taffy/style/Overflow
   method public maybeIntoAutomaticMinSize ()Ljava/lang/Float;
   method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/Overflow;
   method public,static values ()[Ldev/vfyjxf/taffy/style/Overflow;
+dev/vfyjxf/taffy/style/SubgridLineNames
+  access public,final,record
+  extends java/lang/Record
+  field public,static,final AUTO_FILL I
+  field public,static,final NONE Ldev/vfyjxf/taffy/style/SubgridLineNames;
+  method public <init> (Ljava/util/List;)V
+  method public automaticSpan ()I
+  method public lines (I)Ljava/util/List;
+  method public parts ()Ljava/util/List;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static once (Ljava/util/List;)Ldev/vfyjxf/taffy/style/SubgridLineNames$Part;
+dev/vfyjxf/taffy/style/SubgridLineNames$Part
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (ILjava/util/List;)V
+  method public count ()I
+  method public lines ()Ljava/util/List;
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
 dev/vfyjxf/taffy/style/TaffyDimension
   access public,final
   extends java/lang/Object
@@ -748,6 +763,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public aspectRatio F
   field public border Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public boxSizing Ldev/vfyjxf/taffy/style/BoxSizing;
+  field public columnGapNormal Z
   field public direction Ldev/vfyjxf/taffy/style/TaffyDirection;
   field public display Ldev/vfyjxf/taffy/style/TaffyDisplay;
   field public flex F
@@ -765,9 +781,11 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public gridTemplateAreas Ljava/util/List;
   field public gridTemplateColumnNames Ljava/util/List;
   field public gridTemplateColumns Ljava/util/List;
+  field public gridTemplateColumnsSubgrid Ldev/vfyjxf/taffy/style/SubgridLineNames;
   field public gridTemplateColumnsWithRepeat Ljava/util/List;
   field public gridTemplateRowNames Ljava/util/List;
   field public gridTemplateRows Ljava/util/List;
+  field public gridTemplateRowsSubgrid Ldev/vfyjxf/taffy/style/SubgridLineNames;
   field public gridTemplateRowsWithRepeat Ljava/util/List;
   field public inset Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public itemIsReplaced Z
@@ -781,6 +799,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public overflow Ldev/vfyjxf/taffy/geometry/TaffyPoint;
   field public padding Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public position Ldev/vfyjxf/taffy/style/TaffyPosition;
+  field public rowGapNormal Z
   field public scrollbarWidth F
   field public size Ldev/vfyjxf/taffy/geometry/TaffySize;
   field public textAlign Ldev/vfyjxf/taffy/style/TextAlign;
@@ -922,11 +941,6 @@ dev/vfyjxf/taffy/tree/CollapsibleMarginSet
   method public,static fromMargin (F)Ldev/vfyjxf/taffy/tree/CollapsibleMarginSet;
   method public,static zero ()Ldev/vfyjxf/taffy/tree/CollapsibleMarginSet;
 dev/vfyjxf/taffy/tree/FlexboxComputer
-  access public
-  extends java/lang/Object
-  method public <init> (Ldev/vfyjxf/taffy/tree/LayoutComputer;)V
-  method public compute (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/LayoutInput;Ldev/vfyjxf/taffy/style/TaffyStyle;)Ldev/vfyjxf/taffy/tree/LayoutOutput;
-dev/vfyjxf/taffy/tree/GridComputer
   access public
   extends java/lang/Object
   method public <init> (Ldev/vfyjxf/taffy/tree/LayoutComputer;)V
@@ -1120,6 +1134,7 @@ dev/vfyjxf/taffy/tree/TaffyTree
   method public getParent (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/tree/NodeId;
   method public getStyle (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/style/TaffyStyle;
   method public getUnroundedLayout (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/tree/Layout;
+  method public gridTracks (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/tree/TaffyTree$GridTracks;
   method public hasDirtyDescendant (Ldev/vfyjxf/taffy/tree/NodeId;)Z
   method public hasNewLayout (Ldev/vfyjxf/taffy/tree/NodeId;)Z
   method public hasUnconsumedLayout (Ldev/vfyjxf/taffy/tree/NodeId;)Z
@@ -1138,43 +1153,39 @@ dev/vfyjxf/taffy/tree/TaffyTree
   method public replaceChildAtIndex (Ldev/vfyjxf/taffy/tree/NodeId;ILdev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/tree/NodeId;
   method public roundingEnabled ()Z
   method public setChildren (Ldev/vfyjxf/taffy/tree/NodeId;[Ldev/vfyjxf/taffy/tree/NodeId;)V
+  method public setGridTracks (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/TaffyTree$GridTracks;)V
   method public setLayout (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/Layout;)V
   method public setLayoutChangeListener (Ldev/vfyjxf/taffy/tree/LayoutChangeListener;)V
   method public setMeasureFunc (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/util/MeasureFunc;)V
   method public setStyle (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/style/TaffyStyle;)V
+  method public setSubgridTracks (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/grid/SubgridTracks;)V
   method public setUnroundedLayout (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/Layout;)V
   method public storeCacheEntry (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;Ldev/vfyjxf/taffy/tree/LayoutOutput;)V
+  method public subgridTracks (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/tree/grid/SubgridTracks;
   method public totalNodeCount ()I
-dev/vfyjxf/taffy/tree/TrackCounts
-  access public
-  extends java/lang/Object
-  field public explicit I
-  field public negativeImplicit I
-  field public positiveImplicit I
-  method public <init> (III)V
-  method public <init> (Ldev/vfyjxf/taffy/tree/TrackCounts;)V
-  method public implicitEndLine ()I
-  method public implicitStartLine ()I
-  method public len ()I
-  method public ozLineToNextTrack (I)I
-  method public positiveImplicitEndLine ()I
-  method public toString ()Ljava/lang/String;
-  method public trackToOzLine (I)I
-  method public update (Ldev/vfyjxf/taffy/tree/TrackCounts;)V
-dev/vfyjxf/taffy/tree/grid/NamedLineResolver
+  method public watchTracks (Ldev/vfyjxf/taffy/tree/NodeId;Z)V
+  method public watchingGridTracks (Ldev/vfyjxf/taffy/tree/NodeId;)Z
+dev/vfyjxf/taffy/tree/TaffyTree$GridTracks
+  access public,final,record
+  extends java/lang/Record
+  method public <init> ([F[F[F[F)V
+  method public columnSize ()[F
+  method public columnStart ()[F
+  method public rowSize ()[F
+  method public rowStart ()[F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+dev/vfyjxf/taffy/tree/grid/Grid
   access public,final
   extends java/lang/Object
-  method public <init> (Ldev/vfyjxf/taffy/style/TaffyStyle;)V
-  method public getAreaColumnCount ()I
-  method public getAreaRowCount ()I
-  method public getExplicitColumnCount ()I
-  method public getExplicitRowCount ()I
-  method public hasNamedLines ()Z
-  method public resolveColumnNames (Ldev/vfyjxf/taffy/geometry/TaffyLine;)Ldev/vfyjxf/taffy/geometry/TaffyLine;
-  method public resolveRowNames (Ldev/vfyjxf/taffy/geometry/TaffyLine;)Ldev/vfyjxf/taffy/geometry/TaffyLine;
-  method public setExplicitColumnCount (I)V
-  method public setExplicitRowCount (I)V
-  method public toString ()Ljava/lang/String;
+  method public <init> (Ldev/vfyjxf/taffy/tree/LayoutComputer;Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/LayoutInput;)V
+  method public compute ()Ldev/vfyjxf/taffy/tree/LayoutOutput;
+dev/vfyjxf/taffy/tree/grid/SubgridTracks
+  access public,final
+  extends java/lang/Object
+  method public equals (Ljava/lang/Object;)Z
+  method public hashCode ()I
 dev/vfyjxf/taffy/util/ContentSizeUtil
   access public,final
   extends java/lang/Object

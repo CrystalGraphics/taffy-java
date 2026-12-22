@@ -149,18 +149,28 @@ public final class LayoutCache {
     private static boolean matchesEntry(CacheEntry<LayoutOutput> entry, float kdWidth, float kdHeight,
                                         boolean hasKnownWidth, boolean hasKnownHeight, TaffySize<AvailableSpace> availableSpace) {
         FloatSize cachedSize = entry.content.size();
-        return (floatEquals(kdWidth, entry.knownDimensions.width) || floatEquals(kdWidth, cachedSize.width))
-            && (floatEquals(kdHeight, entry.knownDimensions.height) || floatEquals(kdHeight, cachedSize.height))
+        return (floatEquals(kdWidth, entry.knownDimensions.width) || sameWidth(entry, cachedSize.width, kdWidth))
+            && (floatEquals(kdHeight, entry.knownDimensions.height) || sameHeight(entry, cachedSize.height, kdHeight))
             && (hasKnownWidth || entry.availableSpace.width.isRoughlyEqual(availableSpace.width))
             && (hasKnownHeight || entry.availableSpace.height.isRoughlyEqual(availableSpace.height));
     }
     
     private static <T> boolean matchesSizeEntry(CacheEntry<T> entry, FloatSize cachedSize, float kdWidth, float kdHeight,
                                                 boolean hasKnownWidth, boolean hasKnownHeight, TaffySize<AvailableSpace> availableSpace) {
-        return (floatEquals(kdWidth, entry.knownDimensions.width) || floatEquals(kdWidth, cachedSize.width))
-            && (floatEquals(kdHeight, entry.knownDimensions.height) || floatEquals(kdHeight, cachedSize.height))
+        return (floatEquals(kdWidth, entry.knownDimensions.width) || sameWidth(entry, cachedSize.width, kdWidth))
+            && (floatEquals(kdHeight, entry.knownDimensions.height) || sameHeight(entry, cachedSize.height, kdHeight))
             && (hasKnownWidth || entry.availableSpace.width.isRoughlyEqual(availableSpace.width))
             && (hasKnownHeight || entry.availableSpace.height.isRoughlyEqual(availableSpace.height));
+    }
+
+    // CrystalGUI: a size that came out equal to the known one answers for it, but not one measured at min-content: a row
+    // whose contents wrap at 40px isn't as tall as the same row laid out 40px wide. Taffy has since dropped the shortcut.
+    private static boolean sameWidth(CacheEntry<?> entry, float cached, float known) {
+        return floatEquals(known, cached) && !entry.availableSpace.width.isMinContent();
+    }
+
+    private static boolean sameHeight(CacheEntry<?> entry, float cached, float known) {
+        return floatEquals(known, cached) && !entry.availableSpace.height.isMinContent();
     }
 
     /**

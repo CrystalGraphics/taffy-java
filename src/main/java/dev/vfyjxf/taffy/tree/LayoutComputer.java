@@ -14,6 +14,7 @@ import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.Overflow;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import dev.vfyjxf.taffy.style.TaffyStyle;
+import dev.vfyjxf.taffy.tree.grid.Grid;
 import dev.vfyjxf.taffy.util.MeasureFunc;
 import dev.vfyjxf.taffy.util.Resolve;
 import dev.vfyjxf.taffy.util.TaffyMath;
@@ -229,6 +230,9 @@ public class LayoutComputer {
         // CrystalGUI: nothing is read from or written to the cache while a width keyword is measured. @see #contentWidth
         if (measuringContent > 0) return computeLayoutUncached(node, inputs);
 
+        // CrystalGUI: a node that was a subgrid and isn't an item of a grid now shares no tracks
+        if (tree.subgridTracks(node) != null && !isGridItem(node)) tree.setSubgridTracks(node, null);
+
         // Try cache first
         LayoutOutput cached = tree.getCacheEntry(
             node,
@@ -253,6 +257,14 @@ public class LayoutComputer {
         );
 
         return output;
+    }
+
+    private boolean isGridItem(NodeId node) {
+        NodeId parent = tree.getParent(node);
+        TaffyStyle style = tree.getStyle(node);
+        return parent != null && tree.getStyle(parent).getDisplay() == TaffyDisplay.GRID
+            && style.getPosition() != TaffyPosition.ABSOLUTE
+            && (style.gridTemplateColumnsSubgrid != null || style.gridTemplateRowsSubgrid != null);
     }
 
     /**
@@ -577,8 +589,7 @@ public class LayoutComputer {
      * Computes layout for a grid container.
      */
     private LayoutOutput computeGridLayout(NodeId node, LayoutInput inputs, TaffyStyle style) {
-        // Simplified grid layout - full implementation in GridComputer
-        return new GridComputer(this).compute(node, inputs, style);
+        return new Grid(this, node, inputs).compute();
     }
 
     // === Helper methods ===

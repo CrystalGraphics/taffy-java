@@ -34,7 +34,6 @@
  *
  * <p>The one behaviour easy to get wrong when extending them: {@link
  * dev.vfyjxf.taffy.collection.Int2FloatMap#defaultReturnValue(float)} sets what {@code get} answers
- * for a key that is absent, and it defaults to {@code 0f} — not {@code NaN}. Taffy's fit-content
- * limits rely on setting it to {@code NaN} explicitly.</p>
+ * for a key that is absent, and it defaults to {@code 0f} — not {@code NaN}.</p>
  */
 package dev.vfyjxf.taffy.collection;

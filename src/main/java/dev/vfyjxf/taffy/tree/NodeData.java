@@ -1,6 +1,9 @@
 package dev.vfyjxf.taffy.tree;
 
+import dev.vfyjxf.taffy.tree.grid.SubgridTracks;
 import dev.vfyjxf.taffy.style.TaffyStyle;
+
+import java.util.Objects;
 
 /**
  * Internal data structure for storing node data.
@@ -31,6 +34,10 @@ public class NodeData {
      */
     private boolean hasDirtyDescendant;
     
+    /** CrystalGUI: what a subgrid takes from its parent grid now, and what its cached sizes were worked out with. */
+    private SubgridTracks subgridTracks;
+    private SubgridTracks cachedWith;
+
     /** The cached results of layout computation */
     private final LayoutCache cache;
     
@@ -45,6 +52,24 @@ public class NodeData {
         this.cache = new LayoutCache();
         this.hasNewLayout = false;
         this.hasDirtyDescendant = false;
+    }
+    
+    SubgridTracks getSubgridTracks() {
+        return subgridTracks;
+    }
+
+    void setSubgridTracks(SubgridTracks tracks) {
+        subgridTracks = tracks;
+    }
+
+    /** Whether the cached sizes were worked out with other tracks. They stay, since an empty cache reads as dirty. */
+    boolean cachedForOtherTracks() {
+        return subgridTracks != cachedWith && !Objects.equals(subgridTracks, cachedWith);
+    }
+
+    void cacheForTracks() {
+        if (cachedForOtherTracks()) cache.clear();
+        cachedWith = subgridTracks;
     }
     
     public TaffyStyle getStyle() {

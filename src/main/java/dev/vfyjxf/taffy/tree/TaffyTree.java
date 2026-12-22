@@ -6,6 +6,7 @@ import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyStyle;
+import dev.vfyjxf.taffy.tree.grid.SubgridTracks;
 import dev.vfyjxf.taffy.util.MeasureFunc;
 import dev.vfyjxf.taffy.util.RoundLayout;
 import dev.vfyjxf.taffy.collection.Long2ObjectOpenHashMap;
@@ -55,7 +56,7 @@ public class TaffyTree {
         return !watchedTracks.isEmpty() && watchedTracks.contains(node.getId());
     }
 
-    void setGridTracks(NodeId node, GridTracks tracks) {
+    public void setGridTracks(NodeId node, GridTracks tracks) {
         gridTracks.put(node.getId(), tracks);
     }
 
@@ -665,6 +666,20 @@ public class TaffyTree {
         }
     }
 
+    // CrystalGUI: what a subgrid takes from its parent grid
+
+    /** Hands {@code node} the tracks it shares with its parent grid, or null for a node that shares none. */
+    public void setSubgridTracks(NodeId node, SubgridTracks tracks) {
+        NodeData data = nodes.get(node.getId());
+        if (data != null) data.setSubgridTracks(tracks);
+    }
+
+    /** What the parent grid handed {@code node}, or null where it isn't an item of a grid any more. */
+    public SubgridTracks subgridTracks(NodeId node) {
+        NodeData data = nodes.get(node.getId());
+        return data == null ? null : data.getSubgridTracks();
+    }
+
     // === Cache Management ===
 
     /**
@@ -673,7 +688,7 @@ public class TaffyTree {
     public LayoutOutput getCacheEntry(NodeId node, FloatSize knownDimensions,
                                       TaffySize<AvailableSpace> availableSpace, RunMode runMode) {
         NodeData data = nodes.get(node.getId());
-        if (data == null) return null;
+        if (data == null || data.cachedForOtherTracks()) return null;
         return data.getCache().get(knownDimensions, availableSpace, runMode);
     }
 
@@ -685,6 +700,7 @@ public class TaffyTree {
                                 LayoutOutput output) {
         NodeData data = nodes.get(node.getId());
         if (data != null) {
+            data.cacheForTracks();
             data.getCache().store(knownDimensions, availableSpace, runMode, output);
         }
     }
