@@ -394,6 +394,8 @@ public final class TaffyStyle {
 
     /** CrystalGUI: whether {@code column-gap} is {@code normal}, which in a subgrid is its parent's gap and not zero. */
     public boolean columnGapNormal = false;
+    /** CrystalGUI: whether each minimum was never written. A grid takes that as {@code auto}, whatever the host's default. */
+    public boolean minWidthUnset, minHeightUnset;
 
     /** CrystalGUI: whether {@code row-gap} is {@code normal}. @see #columnGapNormal */
     public boolean rowGapNormal = false;
@@ -483,6 +485,8 @@ public final class TaffyStyle {
         copy.gridTemplateRowsSubgrid = this.gridTemplateRowsSubgrid;
         copy.columnGapNormal = this.columnGapNormal;
         copy.rowGapNormal = this.rowGapNormal;
+        copy.minWidthUnset = this.minWidthUnset;
+        copy.minHeightUnset = this.minHeightUnset;
         copy.gridRow = this.gridRow.copy();
         copy.gridColumn = this.gridColumn.copy();
         return copy;

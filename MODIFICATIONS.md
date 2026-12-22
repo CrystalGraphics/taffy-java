@@ -251,6 +251,7 @@ Added to it, from CSS Grid 2, with Chromium's behaviour where the spec leaves ro
   grid with tracks of its own. A subgrid's items join the sizing of the grid that owns the tracks (`Grid.collect`), and
   the sized tracks are handed down in a `SubgridTracks` that `NodeData` keeps. A cached layout is dropped when they change.
 - **`rowGapNormal`, `columnGapNormal`**: a subgrid with a `normal` gap takes its parent's.
+- **`minWidthUnset`, `minHeightUnset`**: a minimum nobody wrote is `auto` in a grid, though CrystalGUI's default is 0.
 - **Line names per line**: a template's names are lists, `repeat()` has its own, and `GridPlacement.namedLine(name)` with no
   number looks for an area before a line.
 

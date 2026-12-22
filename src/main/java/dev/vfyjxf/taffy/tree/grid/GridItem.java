@@ -311,7 +311,7 @@ final class GridItem {
             TaffyMath.isNaN(area.height) ? 0f : area.height);
         float min = Resolve.maybeAddSize(Resolve.maybeApplyAspectRatio(
             Resolve.maybeResolveSize(style.getMinSize(), basis), aspectRatio), adjustment).get(axis);
-        if (!Float.isNaN(min)) return min;
+        if (!Float.isNaN(min) && !(axis == HORIZONTAL ? style.minWidthUnset : style.minHeightUnset)) return min;
         if (isScrollContainer(axis)) return 0f;
 
         // the automatic minimum: the content, up to what the tracks can ever be

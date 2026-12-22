@@ -795,7 +795,9 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public justifySelf Ldev/vfyjxf/taffy/style/AlignItems;
   field public margin Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public maxSize Ldev/vfyjxf/taffy/geometry/TaffySize;
+  field public minHeightUnset Z
   field public minSize Ldev/vfyjxf/taffy/geometry/TaffySize;
+  field public minWidthUnset Z
   field public overflow Ldev/vfyjxf/taffy/geometry/TaffyPoint;
   field public padding Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public position Ldev/vfyjxf/taffy/style/TaffyPosition;
