@@ -291,6 +291,12 @@ Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:
 `:core:test --tests "com.crystalgui.ui.box.*"`, and `prodSmoke` — the four installed Minecraft clients,
 which lay out a full workbench and photograph it.
 
+## Reversed flex lines share their free space from the right end
+
+`FlexboxComputer.distributeRemainingMainSpace` gave each item of a `row-reverse` or `column-reverse` line the offset meant for the
+item at the other end, so `space-between`, `space-around` and `space-evenly` put items of different sizes in the wrong
+place. Upstream (`distribute_remaining_free_space`) walks a reversed line from its last item, and so does this now.
+
 ## Grid track lines, for gap decorations
 
 `TaffyTree.watchTracks(node, on)` asks for a grid's track starts and sizes at each layout, and

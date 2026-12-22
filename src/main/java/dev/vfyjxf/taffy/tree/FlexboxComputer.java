@@ -1989,7 +1989,8 @@ public class FlexboxComputer {
                 // First item gets initialOffset, subsequent items get accumulated betweenOffset
                 float accumulatedBetweenOffset = 0;
                 for (int i = 0; i < line.items.size(); i++) {
-                    FlexItem item = line.items.get(i);
+                    // CrystalGUI: a reversed line starts at its last item, as performFinalLayout walks it
+                    FlexItem item = line.items.get(isReverse ? line.items.size() - 1 - i : i);
                     if (i == 0) {
                         item.offsetMain = initialOffset;
                     } else {
