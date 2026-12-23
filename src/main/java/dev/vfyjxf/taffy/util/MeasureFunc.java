@@ -29,4 +29,12 @@ public interface MeasureFunc {
     default float firstBaseline(float contentWidth) {
         return Float.NaN;
     }
+
+    /**
+     * CrystalGUI: whether the node keeps its measured size with children in it, as CSS's replaced elements do. Its
+     * children are laid out in that size and never change it.
+     */
+    default boolean replaced() {
+        return false;
+    }
 }

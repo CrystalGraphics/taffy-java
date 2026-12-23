@@ -284,8 +284,18 @@ public class LayoutComputer {
             // Leaf node - use measure function
             return computeLeafLayout(node, inputs, style);
         }
+        // CrystalGUI: a replaced node is as big as it measures, and its children are laid out in that
+        MeasureFunc measure = tree.getMeasureFunc(node);
+        if (measure != null && measure.replaced()) {
+            LayoutOutput own = computeLeafLayout(node, inputs, style);
+            if (inputs.runMode() == RunMode.PERFORM_LAYOUT) computeContainerLayout(node, inputs.withKnownDimensions(own.size()), style);
+            return own;
+        }
+        return computeContainerLayout(node, inputs, style);
+    }
 
-        return switch (display) {
+    private LayoutOutput computeContainerLayout(NodeId node, LayoutInput inputs, TaffyStyle style) {
+        return switch (style.getDisplay()) {
             case BLOCK -> computeBlockLayout(node, inputs, style);
             case FLEX -> computeFlexboxLayout(node, inputs, style);
             case GRID -> computeGridLayout(node, inputs, style);

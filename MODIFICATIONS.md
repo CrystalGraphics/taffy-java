@@ -297,6 +297,12 @@ which lay out a full workbench and photograph it.
 item at the other end, so `space-between`, `space-around` and `space-evenly` put items of different sizes in the wrong
 place. Upstream (`distribute_remaining_free_space`) walks a reversed line from its last item, and so does this now.
 
+## A measured node may keep its size with children
+
+`MeasureFunc.replaced()`, false by default: `LayoutComputer.computeLayoutUncached` then sizes the node by its measure function,
+as if it were a leaf, and lays its children out in that size. It's CSS's replaced element, for an `svg` that holds a
+`foreignObject`. Upstream measures leaves only.
+
 ## Grid track lines, for gap decorations
 
 `TaffyTree.watchTracks(node, on)` asks for a grid's track starts and sizes at each layout, and
