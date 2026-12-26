@@ -286,6 +286,11 @@ Where it differs from Rust Taffy, to match Chrome:
 - A column whose height is indefinite still wraps against its `max-height`.
 - A column item's width keyword is its width before its height is measured.
 - A container's content size is not the sum of its flex bases, which read a basis of 0 as no width.
+- A size a parent has decided is not clamped again, so a `max-width` carried over by `aspect-ratio` doesn't cut down a
+  stretched item.
+- A column's min-content height is its max-content height: its items are not put one to a line.
+- A negative margin counts in a column's content height.
+- A percentage gap against a height that isn't definite is 0.
 
 `BrowserLayoutTest` lists the flexbox pages that still differ.
 

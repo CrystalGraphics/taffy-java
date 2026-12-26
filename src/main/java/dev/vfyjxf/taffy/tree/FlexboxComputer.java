@@ -196,7 +196,8 @@ public class FlexboxComputer {
         hasDefiniteCross = crossIsDefinite && !isNaN(nodeOuterCross);
 
         float innerWidth = or(isRow ? nodeInnerMain : nodeInnerCross, 0f);
-        float innerHeight = or(isRow ? nodeInnerCross : nodeInnerMain, 0f);
+        // CrystalGUI: nor from a height that comes from the content, which Chrome reads as 0
+        float innerHeight = heightIsDefinite ? or(isRow ? nodeInnerCross : nodeInnerMain, 0f) : 0f;
         float columnGap = style.getGap().width.resolveOrZero(innerWidth);
         float rowGap = style.getGap().height.resolveOrZero(innerHeight);
         gapMain = isRow ? columnGap : rowGap;
@@ -483,6 +484,8 @@ public class FlexboxComputer {
 
     private List<FlexLine> collectLines(List<FlexItem> items, AvailableSpace availableMain) {
         List<FlexLine> lines = new ArrayList<>(1);
+        // CrystalGUI: a column's min-content height is its max-content height, as in Chrome
+        if (!isRow && availableMain.isMinContent()) availableMain = AvailableSpace.maxContent();
         // CrystalGUI: a max size still wraps a column whose own height is indefinite, as Chrome does
         if (!isWrap || (!mainIsDefinite && isNaN(maxMain))) {
             lines.add(new FlexLine(items));
@@ -539,7 +542,8 @@ public class FlexboxComputer {
                 for (FlexLine line : lines) {
                     float total = gaps(gapMain, line.items.size());
                     for (FlexItem item : line.items) {
-                        total += Math.max(atLeast(item.basis, item.minMain) + item.marginMain(), item.pbMain);
+                        // CrystalGUI: the margin goes on after the floor, so a negative one still counts
+                        total += Math.max(atLeast(item.basis, item.minMain), item.pbMain) + item.marginMain();
                     }
                     longest = Math.max(longest, total);
                 }
@@ -803,7 +807,7 @@ public class FlexboxComputer {
 
     private void calculateLineCrossSizes(List<FlexLine> lines) {
         if (!isWrap && !isNaN(nodeOuterCross)) {
-            float cross = sub(clamp(nodeOuterCross, minCross, maxCross), insetCross());
+            float cross = sub(nodeOuterCross, insetCross());
             lines.get(0).crossSize = or(atLeast(cross, 0f), 0f);
             return;
         }
@@ -852,7 +856,7 @@ public class FlexboxComputer {
                     float max = maxStyle.maybeResolve(nodeInnerCross);
                     if (!isNaN(max) && item.style.getBoxSizing() == BoxSizing.CONTENT_BOX) max += item.pbCross;
                     item.targetCross = clamp(Math.max(0f, line.crossSize - item.marginCross()),
-                        item.minCross, or(max, item.maxCross));
+                        item.minCross, isKeyword(maxStyle) ? item.maxCross : max);
                 } else {
                     item.targetCross = item.hypotheticalInnerCross;
                 }
@@ -939,8 +943,10 @@ public class FlexboxComputer {
         }
         float inset = insetCross();
         float gutterCross = gutterCross();
-        float outer = or(nodeOuterCross, total + gaps(gapCross, lines.size()) + inset);
-        containerCross = Math.max(clamp(outer, minCross, maxCross), inset - gutterCross);
+        // CrystalGUI: a size that was given stands. Clamping it again lets a max carried over by aspect-ratio
+        // cut down a stretched item
+        float outer = isNaN(nodeOuterCross) ? clamp(total + gaps(gapCross, lines.size()) + inset, minCross, maxCross) : nodeOuterCross;
+        containerCross = Math.max(outer, inset - gutterCross);
         innerCross = Math.max(containerCross - inset, 0f);
         return total;
     }
