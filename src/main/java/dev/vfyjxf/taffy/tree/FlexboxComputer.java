@@ -494,6 +494,10 @@ public class FlexboxComputer {
                 float minContent = measureMain(item, knownSize, childParent, size(AvailableSpace.minContent(), itemCrossSpace));
                 styleMin = atLeast(atMost(atMost(minContent, item.sizeMain), maxMainSide), item.pbMain);
             }
+            // CrystalGUI: a table is never narrower than what is in it, whatever its min says
+            if (isRow && item.style.table != null) {
+                styleMin = atLeast(styleMin, measureMain(item, knownSize, childParent, size(AvailableSpace.minContent(), itemCrossSpace)));
+            }
             item.resolvedMinMain = styleMin;
 
             // A column item capped at a content keyword is measured: the keyword has no length to resolve, and a
