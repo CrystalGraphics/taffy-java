@@ -936,8 +936,16 @@ public class FlexboxComputer {
 
     private void calculateBaselines(List<FlexLine> lines, AvailableSpace availableMain, AvailableSpace availableCross,
                                     float knownWidth, float knownHeight) {
-        // Baselines align rows only: without vertical writing a column's cross axis isn't the inline one
-        if (!isRow) return;
+        if (!isRow) {
+            // CrystalGUI: a column item's baseline is its own left border edge, so the group lines those up, as Chrome
+            if (!web) return;
+            for (FlexLine line : lines) {
+                for (FlexItem item : line.items) {
+                    if (inBaselineAlignment(item)) item.baseline = item.marginCrossStart;
+                }
+            }
+            return;
+        }
         for (FlexLine line : lines) {
             int participants = 0;
             for (FlexItem item : line.items) {
@@ -1085,7 +1093,7 @@ public class FlexboxComputer {
                 if (inLastBaselineAlignment(item)) maxLast = Math.max(maxLast, item.last);
                 maxBaseline = Math.max(maxBaseline, item.baseline);
                 if (inBaselineAlignment(item)) {
-                    maxBelowBaseline = Math.max(maxBelowBaseline, item.outerTargetCross - (isRow ? item.baseline : 0f));
+                    maxBelowBaseline = Math.max(maxBelowBaseline, item.outerTargetCross - item.baseline);
                 }
             }
             for (FlexItem item : line.items) {
@@ -1117,16 +1125,11 @@ public class FlexboxComputer {
             case END -> reversed ? 0f : free;
             case FLEX_END -> isWrapReverse ^ reversed ? 0f : free;
             case CENTER -> free / 2f;
-            case BASELINE -> {
-                // CrystalGUI: a column's baselines are its items' left edges, so right to left the group keeps them lined
-                // up and sits at the start as one, as in Chrome. maxBelowBaseline is the widest of them there
-                if (!isRow) yield isWrapReverse ^ (reversed && !isWrap)
-                    ? free - (web || reversed && !isWrap ? maxBelowBaseline - item.outerTargetCross : 0f) : 0f;
-                // wrap-reverse puts the group of baselines against the line's bottom
-                yield isWrapReverse
+            // wrap-reverse puts the group of baselines against the line's far edge, and so does a right-to-left column,
+            // whose start that is
+            case BASELINE -> isWrapReverse ^ (reversed && !isWrap)
                     ? free + item.outerTargetCross - maxBelowBaseline - item.baseline
                     : maxBaseline - item.baseline;
-            }
             // the line's far edge, less what the deepest of the group needs under its baseline
             case LAST_BASELINE -> !isRow ? (reversed ? 0f : free) : free - (maxLast - item.last);
             default -> isWrapReverse ^ reversed ? free : 0f;
