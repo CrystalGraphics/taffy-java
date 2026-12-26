@@ -321,6 +321,15 @@ property applies to no other.
 `GridItem.minimumSize` no longer takes the other axis's minimum through the ratio when its own is `auto`: the content's
 minimum applies, as Chrome does (`xgrid_aspect_ratio_fill_child_min_width`, which upstream leaves disabled).
 
+### Flexbox cases Chrome lays out differently from upstream
+
+Found with upstream's `block` pages read as flex columns:
+
+- an absolute child of a column took its `aspect-ratio` upside down, and with neither side given took its height from its
+  content where the ratio gives it
+- an `auto` cross margin on an item too big for its line went negative; the item now starts at the line's start
+- a relative inset took a percentage of a height that only the content had decided
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:

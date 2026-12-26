@@ -336,7 +336,7 @@ public class FlexboxComputer {
             }
 
             if (style.getPosition() == TaffyPosition.RELATIVE) {
-                relativeInset(item, style.getInset(), innerWidth, innerHeight);
+                relativeInset(item, style.getInset(), percentSize.width, percentSize.height);
             }
             AlignItems align = or(style.getAlignSelf(), alignItems);
             item.alignSafe = align.isSafe();
@@ -1005,7 +1005,12 @@ public class FlexboxComputer {
             }
             for (FlexItem item : line.items) {
                 float free = line.crossSize - item.outerTargetCross;
-                if (item.autoCrossStart && item.autoCrossEnd) {
+                if (free < 0f && (item.autoCrossStart || item.autoCrossEnd)) {
+                    // CrystalGUI: too big for its line, it starts at the start side, whichever margin is auto, and the
+                    // far side takes the overflow. A right-to-left column starts on the right
+                    if (!isRow && rtl) item.marginCrossStart += free;
+                    else if (!item.autoCrossStart) item.marginCrossEnd = free;
+                } else if (item.autoCrossStart && item.autoCrossEnd) {
                     item.marginCrossStart = free / 2f;
                     item.marginCrossEnd = free / 2f;
                 } else if (item.autoCrossStart) {
@@ -1395,8 +1400,8 @@ public class FlexboxComputer {
                     : measure(child, width, height, area, AvailableSpace.definite(or(width, fillWidth)),
                         keywordSpace(heightStyle, fillHeight)).height;
             }
-            width = clamp(or(width, transfer(height, aspectRatio, true)), minWidth, max.width);
-            height = clamp(or(height, transfer(width, aspectRatio, false)), minHeight, max.height);
+            width = clamp(or(width, height * aspectRatio), minWidth, max.width);
+            height = clamp(or(height, width / aspectRatio), minHeight, max.height);
         }
 
         MeasureFunc measureFunc = tree.getMeasureFunc(child);
@@ -1407,12 +1412,12 @@ public class FlexboxComputer {
         float stretchRatio = stretchWidth && stretchHeight && bothSaidStretch ? NaN : aspectRatio;
         if (stretchWidth) {
             width = x.stretchFit();
-            height = clamp(or(height, transfer(width, stretchRatio, false)), minHeight, max.height);
+            height = clamp(or(height, width / stretchRatio), minHeight, max.height);
             width = clamp(width, minWidth, max.width);
         }
         if (isNaN(height) && stretchHeight) {
             height = y.stretchFit();
-            width = clamp(or(width, transfer(height, stretchRatio, true)), minWidth, max.width);
+            width = clamp(or(width, height * stretchRatio), minWidth, max.width);
             height = clamp(height, minHeight, max.height);
         }
 
@@ -1434,6 +1439,10 @@ public class FlexboxComputer {
             }
             finalWidth = or(width, measured.width);
             finalHeight = or(height, measured.height);
+            // CrystalGUI: with neither side given, a ratio takes the height from the content's width, as Chrome does
+            if (isNaN(width) && isNaN(height) && !isNaN(aspectRatio)) {
+                finalHeight = clamp(finalWidth, minWidth, max.width) / aspectRatio;
+            }
         }
         finalWidth = clamp(finalWidth, minWidth, max.width);
         finalHeight = clamp(finalHeight, minHeight, max.height);
