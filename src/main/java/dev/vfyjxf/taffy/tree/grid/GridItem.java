@@ -320,7 +320,10 @@ final class GridItem {
             TaffyMath.isNaN(area.height) ? 0f : area.height);
         float min = Resolve.maybeAddSize(Resolve.maybeApplyAspectRatio(
             Resolve.maybeResolveSize(style.getMinSize(), basis), aspectRatio), adjustment).get(axis);
-        if (!Float.isNaN(min) && !(axis == HORIZONTAL ? style.minWidthUnset : style.minHeightUnset)) return min;
+        // CrystalGUI: a written `auto` stays auto, though the ratio gives it a length from the other axis's minimum
+        TaffyDimension ownMin = axis == HORIZONTAL ? style.getMinSize().width : style.getMinSize().height;
+        boolean auto = ownMin.isAuto() || (axis == HORIZONTAL ? style.minWidthUnset : style.minHeightUnset);
+        if (!Float.isNaN(min) && !auto) return min;
         if (isScrollContainer(axis)) return 0f;
 
         // the automatic minimum: the content, up to what the tracks can ever be

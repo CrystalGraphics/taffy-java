@@ -316,6 +316,11 @@ upstream holds it at a measured one too, which made a grid item as wide as its c
 `flexbox_balance` feature. Unlike upstream, the line count divides the cross space only in a balanced container, as the
 property applies to no other.
 
+### A written `min-width: auto` with an aspect ratio, in a grid
+
+`GridItem.minimumSize` no longer takes the other axis's minimum through the ratio when its own is `auto`: the content's
+minimum applies, as Chrome does (`xgrid_aspect_ratio_fill_child_min_width`, which upstream leaves disabled).
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:
