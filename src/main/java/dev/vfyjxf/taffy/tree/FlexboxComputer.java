@@ -1225,7 +1225,8 @@ public class FlexboxComputer {
         for (FlexItem item : first.items) {
             if (inBaselineAlignment(item)) return item.baseline;
         }
-        return first.items.get(0).baseline;
+        // CrystalGUI: Chrome takes the item at the line's visual start, which in row-reverse is its last
+        return first.items.get(web && isReverse ? first.items.size() - 1 : 0).baseline;
     }
 
     /** The last line's: an item sharing its last baseline there, or else the line's last item. */
@@ -1237,7 +1238,7 @@ public class FlexboxComputer {
         for (FlexItem item : items) {
             if (inLastBaselineAlignment(item)) return item.last;
         }
-        return items.get(items.size() - 1).last;
+        return items.get(web && isReverse ? 0 : items.size() - 1).last;
     }
 
     private void layoutHiddenChildren(NodeId node) {
