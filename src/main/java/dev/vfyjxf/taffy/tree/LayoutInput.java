@@ -15,6 +15,8 @@ import dev.vfyjxf.taffy.style.AvailableSpace;
  * @param parentSize                    Parent size dimensions are intended to be used for percentage resolution.
  * @param availableSpace                Available space represents an amount of space to layout into, and is used as a soft constraint for wrapping.
  * @param verticalMarginsAreCollapsible Specific to CSS Block layout. Used for correctly computing margin collapsing.
+ * @param heightIsDefinite              Whether a known height is CSS-definite: one measured from content isn't, and
+ *                                      percentages inside don't resolve against it.
  */
 public record LayoutInput(
     RunMode runMode,
@@ -23,8 +25,16 @@ public record LayoutInput(
     FloatSize knownDimensions,
     FloatSize parentSize,
     TaffySize<AvailableSpace> availableSpace,
-    TaffyLine<Boolean> verticalMarginsAreCollapsible
+    TaffyLine<Boolean> verticalMarginsAreCollapsible,
+    boolean heightIsDefinite
 ) {
+
+    /** An input whose known height, if any, is definite. */
+    public LayoutInput(RunMode runMode, SizingMode sizingMode, RequestedAxis axis, FloatSize knownDimensions,
+                       FloatSize parentSize, TaffySize<AvailableSpace> availableSpace,
+                       TaffyLine<Boolean> verticalMarginsAreCollapsible) {
+        this(runMode, sizingMode, axis, knownDimensions, parentSize, availableSpace, verticalMarginsAreCollapsible, true);
+    }
 
     /**
      * Create a LayoutInput for hidden layout
@@ -59,7 +69,8 @@ public record LayoutInput(
             knownDimensions,
             this.parentSize,
             this.availableSpace,
-            this.verticalMarginsAreCollapsible
+            this.verticalMarginsAreCollapsible,
+            this.heightIsDefinite
         );
     }
 
@@ -74,7 +85,8 @@ public record LayoutInput(
             this.knownDimensions,
             this.parentSize,
             availableSpace,
-            this.verticalMarginsAreCollapsible
+            this.verticalMarginsAreCollapsible,
+            this.heightIsDefinite
         );
     }
 

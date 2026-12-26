@@ -686,10 +686,11 @@ public class TaffyTree {
      * Gets the cache entry for a node.
      */
     public LayoutOutput getCacheEntry(NodeId node, FloatSize knownDimensions,
-                                      TaffySize<AvailableSpace> availableSpace, RunMode runMode) {
+                                      TaffySize<AvailableSpace> availableSpace, RunMode runMode,
+                                      boolean indefiniteHeight) {
         NodeData data = nodes.get(node.getId());
         if (data == null || data.cachedForOtherTracks()) return null;
-        return data.getCache().get(knownDimensions, availableSpace, runMode);
+        return data.getCache().get(knownDimensions, availableSpace, runMode, indefiniteHeight);
     }
 
     /**
@@ -697,11 +698,11 @@ public class TaffyTree {
      */
     public void storeCacheEntry(NodeId node, FloatSize knownDimensions,
                                 TaffySize<AvailableSpace> availableSpace, RunMode runMode,
-                                LayoutOutput output) {
+                                LayoutOutput output, boolean indefiniteHeight) {
         NodeData data = nodes.get(node.getId());
         if (data != null) {
             data.cacheForTracks();
-            data.getCache().store(knownDimensions, availableSpace, runMode, output);
+            data.getCache().store(knownDimensions, availableSpace, runMode, output, indefiniteHeight);
         }
     }
 

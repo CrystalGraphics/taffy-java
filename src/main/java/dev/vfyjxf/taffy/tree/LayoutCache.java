@@ -37,8 +37,11 @@ public final class LayoutCache {
         FloatSize knownDimensions;
         TaffySize<AvailableSpace> availableSpace;
         T content;
+        // CrystalGUI: a known height that isn't definite resolves no percentages inside, so it answers only its own kind
+        final boolean indefiniteHeight;
 
-        CacheEntry(FloatSize knownDimensions, TaffySize<AvailableSpace> availableSpace, T content) {
+        CacheEntry(FloatSize knownDimensions, TaffySize<AvailableSpace> availableSpace, T content, boolean indefiniteHeight) {
+            this.indefiniteHeight = indefiniteHeight;
             this.knownDimensions = knownDimensions;
             this.availableSpace = availableSpace;
             this.content = content;
@@ -107,7 +110,8 @@ public final class LayoutCache {
     public LayoutOutput get(
         FloatSize knownDimensions,
         TaffySize<AvailableSpace> availableSpace,
-        RunMode runMode
+        RunMode runMode,
+        boolean indefiniteHeight
     ) {
         if (isEmpty) return null;
 
@@ -118,7 +122,7 @@ public final class LayoutCache {
         boolean hasKnownHeight = !Float.isNaN(kdHeight);
 
         if (runMode == RunMode.PERFORM_LAYOUT) {
-            if (finalLayoutEntry != null && matchesEntry(finalLayoutEntry, kdWidth, kdHeight, hasKnownWidth, hasKnownHeight, availableSpace)) {
+            if (finalLayoutEntry != null && finalLayoutEntry.indefiniteHeight == indefiniteHeight && matchesEntry(finalLayoutEntry, kdWidth, kdHeight, hasKnownWidth, hasKnownHeight, availableSpace)) {
                 return finalLayoutEntry.content;
             }
             return null;
@@ -127,7 +131,7 @@ public final class LayoutCache {
         // For ComputeSize, check all measure cache entries
         for (int i = 0; i < CACHE_SIZE; i++) {
             CacheEntry<FloatSize> entry = measureEntries[i];
-            if (entry != null) {
+            if (entry != null && entry.indefiniteHeight == indefiniteHeight) {
                 FloatSize cachedSize = entry.content;
                 if (matchesSizeEntry(entry, cachedSize, kdWidth, kdHeight, hasKnownWidth, hasKnownHeight, availableSpace)) {
                     return LayoutOutput.fromOuterSize(cachedSize);
@@ -136,7 +140,7 @@ public final class LayoutCache {
         }
 
         // Also check final layout entry for ComputeSize
-        if (finalLayoutEntry != null) {
+        if (finalLayoutEntry != null && finalLayoutEntry.indefiniteHeight == indefiniteHeight) {
             FloatSize cachedSize = finalLayoutEntry.content.size();
             if (matchesSizeEntry(finalLayoutEntry, cachedSize, kdWidth, kdHeight, hasKnownWidth, hasKnownHeight, availableSpace)) {
                 return LayoutOutput.fromOuterSize(cachedSize);
@@ -187,15 +191,16 @@ public final class LayoutCache {
         FloatSize knownDimensions,
         TaffySize<AvailableSpace> availableSpace,
         RunMode runMode,
-        LayoutOutput layoutOutput
+        LayoutOutput layoutOutput,
+        boolean indefiniteHeight
     ) {
         isEmpty = false;
 
         if (runMode == RunMode.PERFORM_LAYOUT) {
-            finalLayoutEntry = new CacheEntry<>(knownDimensions, availableSpace, layoutOutput);
+            finalLayoutEntry = new CacheEntry<>(knownDimensions, availableSpace, layoutOutput, indefiniteHeight);
         } else {
             int slot = computeCacheSlot(knownDimensions, availableSpace);
-            measureEntries[slot] = new CacheEntry<>(knownDimensions, availableSpace, layoutOutput.size());
+            measureEntries[slot] = new CacheEntry<>(knownDimensions, availableSpace, layoutOutput.size(), indefiniteHeight);
         }
     }
 

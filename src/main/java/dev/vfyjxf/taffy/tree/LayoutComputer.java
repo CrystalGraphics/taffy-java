@@ -234,11 +234,13 @@ public class LayoutComputer {
         if (tree.subgridTracks(node) != null && !isGridItem(node)) tree.setSubgridTracks(node, null);
 
         // Try cache first
+        boolean indefiniteHeight = !inputs.heightIsDefinite() && !Float.isNaN(inputs.knownDimensions().height);
         LayoutOutput cached = tree.getCacheEntry(
             node,
             inputs.knownDimensions(),
             inputs.availableSpace(),
-            inputs.runMode()
+            inputs.runMode(),
+            indefiniteHeight
         );
         if (cached != null) {
             return cached;
@@ -253,7 +255,8 @@ public class LayoutComputer {
             inputs.knownDimensions(),
             inputs.availableSpace(),
             inputs.runMode(),
-            output
+            output,
+            indefiniteHeight
         );
 
         return output;
