@@ -758,18 +758,24 @@ public final class Grid {
         return best == null ? NaN : best.containerBaseline;
     }
 
-    /** The baseline of the last row with an item in it, from one that shares it where one does. */
+    /**
+     * The last row's: what its last-baseline items share, or else its baseline items, or else its last item's last
+     * baseline.
+     */
     private float lastBaseline() {
         GridItem best = null;
+        int rank = 0;
         for (GridItem item : items) {
-            boolean shares = item.alignSelf == AlignItems.LAST_BASELINE;
+            // CrystalGUI: a first-baseline group stands for the row too, ahead of an item aligned some other way
+            int shares = item.alignSelf == AlignItems.LAST_BASELINE ? 2 : item.alignSelf == AlignItems.BASELINE ? 1 : 0;
             if (best == null || item.span(VERTICAL).end > best.span(VERTICAL).end
-                || item.span(VERTICAL).end == best.span(VERTICAL).end
-                && (shares || best.alignSelf != AlignItems.LAST_BASELINE)) {
+                || item.span(VERTICAL).end == best.span(VERTICAL).end && shares >= rank) {
                 best = item;
+                rank = shares;
             }
         }
-        return best == null ? NaN : best.containerLastBaseline;
+        if (best == null) return NaN;
+        return rank == 1 ? best.containerBaseline : best.containerLastBaseline;
     }
 
     private FloatSize contentSize() {
