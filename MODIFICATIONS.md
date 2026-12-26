@@ -413,3 +413,5 @@ single-line column of unknown width resolves against the width the content and `
 
 In the web layout, a row item that measures itself takes its base size without a stretch that is not definite, so a
 picture's base is its natural width. Its automatic minimum still sees the stretched height.
+
+There too, a cross min or max that changes a measured item's natural size carries through its ratio into its flex base.

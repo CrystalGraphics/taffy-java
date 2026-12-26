@@ -463,8 +463,22 @@ public class FlexboxComputer {
             boolean natural = web && isRow && !crossSizeIsDefinite && isNaN(item.sizeCross)
                     && tree.getMeasureFunc(item.node) != null && tree.childCount(item.node) == 0;
 
-            item.basis = flexBasis(item, natural ? size(NaN, NaN) : knownSize, natural ? NaN : knownCross, crossSizeIsDefinite,
-                    childParent, availableMain, itemCrossSpace);
+            FloatSize basisSize = natural ? size(NaN, NaN) : knownSize;
+            float basisCross = natural ? NaN : knownCross;
+            // CrystalGUI: a cross min or max that changes a picture's natural size carries through its ratio into the base
+            if (web && isNaN(basisCross) && (!isNaN(minCrossSide) || !isNaN(maxCrossSide))
+                    && tree.getMeasureFunc(item.node) != null && tree.childCount(item.node) == 0) {
+                FloatSize own = layoutComputer.measureChildSize(item.node, size(NaN, NaN), childParent,
+                        size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), SizingMode.CONTENT_SIZE, TaffyLine.FALSE);
+                float side = isRow ? own.height : own.width, held = clamp(side, minCrossSide, maxCrossSide);
+                if (held != side) {
+                    basisCross = held;
+                    basisSize = size(NaN, held);
+                    knownSize = basisSize;
+                }
+            }
+
+            item.basis = flexBasis(item, basisSize, basisCross, crossSizeIsDefinite, childParent, availableMain, itemCrossSpace);
             item.basis = Math.max(item.basis, item.pbMain);
             item.innerBasis = item.basis - item.pbMain;
 
