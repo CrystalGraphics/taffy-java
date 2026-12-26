@@ -808,7 +808,9 @@ public class BlockComputer {
             FloatSize size = Resolve.maybeResolveSize(childStyle.getMaxSize(), new FloatSize(areaWidth, areaHeight));
             FloatSize maxSz = maybeAdd(Resolve.maybeApplyAspectRatio(size, aspectRatio), boxSizingAdj);
 
-            FloatSize knownDimensions = maybeClamp(styleSize, minSz, maxSz);
+            // CrystalGUI: a table reads its own width and height, and can be bigger than them
+            boolean table = childStyle.table != null;
+            FloatSize knownDimensions = table ? new FloatSize(NaN, NaN) : maybeClamp(styleSize, minSz, maxSz);
 
             // For calculating width from inset, use non-auto margins only
             float nonAutoMarginLeft = Float.isNaN(marginOpt.left) ? 0f : marginOpt.left;
@@ -838,11 +840,11 @@ public class BlockComputer {
                     AvailableSpace.definite(TaffyMath.clamp(areaWidth, minSz.width, maxSz.width)),
                     AvailableSpace.definite(TaffyMath.clamp(areaHeight, minSz.height, maxSz.height))
                 ),
-                SizingMode.CONTENT_SIZE,
+                table ? SizingMode.INHERENT_SIZE : SizingMode.CONTENT_SIZE,
                 new TaffyLine<>(false, false)
             );
 
-            FloatSize finalSize = maybeClamp(
+            FloatSize finalSize = table ? output.size() : maybeClamp(
                 new FloatSize(
                     Float.isNaN(knownDimensions.width) ? output.size().width : knownDimensions.width,
                     Float.isNaN(knownDimensions.height) ? output.size().height : knownDimensions.height

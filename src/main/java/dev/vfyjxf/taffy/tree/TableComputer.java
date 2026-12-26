@@ -154,6 +154,8 @@ final class TableComputer {
                 width = captionMin > 0f ? Math.max(captionMin, edgeX) : table.collapse() ? 0f : edgeX;
             }
         }
+        // Whatever gave it its width, a table is never narrower than what is in it
+        else width = Math.max(width, gridMin);
         float assignable = Math.max(0f, width - undistributable);
 
         float[] sizes = table.fixed() ? distributeFixed(assignable, columns) : distributeAuto(assignable, columns);
@@ -192,6 +194,8 @@ final class TableComputer {
         if (Float.isNaN(cssHeight) && styled) {
             float boxY = style.getBoxSizing() == BoxSizing.CONTENT_BOX ? edgeY : 0f;
             cssHeight = resolve(style.getSize().height, parent.height) + boxY;
+            float max = resolve(style.getMaxSize().height, parent.height) + boxY;
+            if (!Float.isNaN(max) && !Float.isNaN(cssHeight)) cssHeight = Math.min(cssHeight, max);
             float min = resolve(style.getMinSize().height, parent.height) + boxY;
             if (!Float.isNaN(min)) cssHeight = Float.isNaN(cssHeight) ? min : Math.max(cssHeight, min);
         } else {

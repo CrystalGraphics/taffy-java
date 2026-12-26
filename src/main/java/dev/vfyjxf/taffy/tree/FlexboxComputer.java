@@ -1512,6 +1512,17 @@ public class FlexboxComputer {
         }
         finalWidth = clamp(finalWidth, minWidth, max.width);
         finalHeight = clamp(finalHeight, minHeight, max.height);
+        // CrystalGUI: a table reads its own width and height, and can be bigger than them; only insets stretch it
+        if (style.table != null) {
+            FloatSize own = layoutComputer.computeChildLayout(child, new LayoutInput(
+                RunMode.COMPUTE_SIZE, SizingMode.INHERENT_SIZE, RequestedAxis.BOTH,
+                new FloatSize(stretchWidth || widthStyle.isStretch() ? finalWidth : NaN,
+                    stretchHeight || heightStyle.isStretch() ? finalHeight : NaN), area,
+                new TaffySize<>(AvailableSpace.definite(x.stretchFit()), AvailableSpace.definite(y.stretchFit())),
+                TaffyLine.FALSE, false)).size();
+            finalWidth = own.width;
+            finalHeight = own.height;
+        }
 
         LayoutOutput output = layoutComputer.computeChildLayout(child, new LayoutInput(
             RunMode.PERFORM_LAYOUT, SizingMode.CONTENT_SIZE, RequestedAxis.BOTH,
