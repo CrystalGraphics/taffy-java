@@ -37,6 +37,9 @@ public final class TaffyStyle {
     /** CrystalGUI: this node's part in a table, in the web layout; null outside one. */
     public TableStyle table;
 
+    /** CrystalGUI: a cell's share of its collapsed table's borders, which its table sets and clears its cache for. */
+    public TaffyRect<LengthPercentage> collapsedBorder;
+
     /**
      * Is it a replaced element like an image or form field?
      */
@@ -576,7 +579,7 @@ public final class TaffyStyle {
 
     public TaffyRect<LengthPercentage> getPadding() {return padding;}
 
-    public TaffyRect<LengthPercentage> getBorder() {return border;}
+    public TaffyRect<LengthPercentage> getBorder() {return collapsedBorder != null ? collapsedBorder : border;}
 
     public AlignItems getAlignItems() {return alignItems;}
 

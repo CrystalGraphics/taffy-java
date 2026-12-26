@@ -1,5 +1,8 @@
 package dev.vfyjxf.taffy.tree;
 
+import java.util.Objects;
+import dev.vfyjxf.taffy.style.LengthPercentage;
+import dev.vfyjxf.taffy.geometry.TaffyRect;
 import dev.vfyjxf.taffy.geometry.FloatPoint;
 import dev.vfyjxf.taffy.geometry.FloatRect;
 import dev.vfyjxf.taffy.geometry.FloatSize;
@@ -85,12 +88,17 @@ final class TableComputer {
         float basis = Float.isNaN(parent.width) ? 0f : parent.width;
         FloatRect border = Resolve.resolveRectOrZero(style.getBorder(), basis);
         FloatRect padding = table.collapse() ? FloatRect.zero() : Resolve.resolveRectOrZero(style.getPadding(), basis);
-        float edgeX = border.left + border.right + padding.left + padding.right;
-        float edgeY = border.top + border.bottom + padding.top + padding.bottom;
+        float edgeX, edgeY;
         float spacingX = table.collapse() ? 0f : table.spacingX();
         float spacingY = table.collapse() ? 0f : table.spacingY();
 
         Grid grid = gather(node);
+        if (table.collapse()) border = collapse(grid, style);
+        else for (Section section : grid.sections) {
+            for (Row row : section.rows) for (Cell cell : row.cells) share(cell, null);
+        }
+        edgeX = border.left + border.right + padding.left + padding.right;
+        edgeY = border.top + border.bottom + padding.top + padding.bottom;
         List<Column> columns = columns(grid, table.fixed(), parent);
 
         // A grid with no cells has no spacing either
@@ -324,6 +332,98 @@ final class TableComputer {
         cell.own = node;
         cell.nodes.add(node);
         return cell;
+    }
+
+    // ---------------------------------------------------------------- collapsed borders
+
+    /** The widest border on each line of the grid: {@code across[line][column]} and {@code down[row][line]}. */
+    private static final class Lines {
+        final float[][] across, down;
+
+        Lines(int rows, int columns) {
+            across = new float[rows + 1][columns];
+            down = new float[rows][columns + 1];
+        }
+
+        void merge(TaffyStyle style, int row, int rows, int column, int columns) {
+            if (rows <= 0 || columns <= 0) return;
+            FloatRect border = Resolve.resolveRectOrZero(style.border, 0f);
+            for (int c = column; c < column + columns; c++) {
+                across[row][c] = Math.max(across[row][c], border.top);
+                across[row + rows][c] = Math.max(across[row + rows][c], border.bottom);
+            }
+            for (int r = row; r < row + rows; r++) {
+                down[r][column] = Math.max(down[r][column], border.left);
+                down[r][column + columns] = Math.max(down[r][column + columns], border.right);
+            }
+        }
+
+        /** Half of the widest line on each side of a block of cells: that block's share of them. */
+        FloatRect half(int row, int rows, int column, int columns) {
+            float left = 0f, right = 0f, top = 0f, bottom = 0f;
+            for (int r = row; r < row + rows; r++) {
+                left = Math.max(left, down[r][column]);
+                right = Math.max(right, down[r][column + columns]);
+            }
+            for (int c = column; c < column + columns; c++) {
+                top = Math.max(top, across[row][c]);
+                bottom = Math.max(bottom, across[row + rows][c]);
+            }
+            return new FloatRect(left / 2, right / 2, top / 2, bottom / 2);
+        }
+    }
+
+    /** Gives every cell its share of the collapsed borders, and returns the table's own. */
+    private FloatRect collapse(Grid grid, TaffyStyle table) {
+        int rows = 0, columns = 0;
+        for (Section section : grid.sections) {
+            rows += section.rows.size();
+            for (Row row : section.rows) columns = Math.max(columns, row.cells.size());
+        }
+        if (rows == 0 || columns == 0) return FloatRect.zero();
+        Lines lines = new Lines(rows, columns);
+        int at = 0;
+        for (Section section : grid.sections) {
+            if (section.node != null) lines.merge(tree.getStyle(section.node), at, section.rows.size(), 0, columns);
+            for (Row row : section.rows) {
+                if (row.node != null) lines.merge(tree.getStyle(row.node), at, 1, 0, columns);
+                for (int i = 0; i < row.cells.size(); i++) {
+                    NodeId own = row.cells.get(i).own;
+                    if (own != null) lines.merge(tree.getStyle(own), at, 1, i, 1);
+                }
+                at++;
+            }
+        }
+        int column = 0;
+        for (NodeId node : grid.columnNodes) {
+            List<NodeId> inner = tree.getChildren(node);
+            int span = Math.min(Math.max(1, inner.size()), columns - column);
+            lines.merge(tree.getStyle(node), 0, rows, column, span);
+            for (int i = 0; i < inner.size() && column + i < columns; i++) {
+                lines.merge(tree.getStyle(inner.get(i)), 0, rows, column + i, 1);
+            }
+            column += span;
+        }
+        lines.merge(table, 0, rows, 0, columns);
+        at = 0;
+        for (Section section : grid.sections) {
+            for (Row row : section.rows) {
+                for (int i = 0; i < row.cells.size(); i++) share(row.cells.get(i), lines.half(at, 1, i, 1));
+                at++;
+            }
+        }
+        return lines.half(0, rows, 0, columns);
+    }
+
+    /** Sets the border a cell is laid out with; null gives it its own back. */
+    private void share(Cell cell, FloatRect border) {
+        if (cell.own == null) return;
+        TaffyStyle style = tree.getStyle(cell.own);
+        TaffyRect<LengthPercentage> used = border == null ? null : new TaffyRect<>(LengthPercentage.length(border.left),
+                LengthPercentage.length(border.right), LengthPercentage.length(border.top), LengthPercentage.length(border.bottom));
+        if (Objects.equals(style.collapsedBorder, used)) return;
+        style.collapsedBorder = used;
+        tree.clearCache(cell.own);
     }
 
     // ---------------------------------------------------------------- columns
