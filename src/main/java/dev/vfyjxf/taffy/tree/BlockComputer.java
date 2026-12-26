@@ -170,7 +170,9 @@ public class BlockComputer {
         if (Float.isNaN(containerOuterWidth)) {
             AvailableSpace availableWidth = subtractFromAvailable(availableSpace.width, insetWidth);
             float intrinsicWidth = determineContentBasedContainerWidth(items, availableWidth) + insetWidth;
-            containerOuterWidth = TaffyMath.clamp(intrinsicWidth, minSize.width, maxSize.width);
+            // CrystalGUI: a content size is asked for without the box's own limits, which its parent applies
+            containerOuterWidth = inputs.sizingMode() == SizingMode.CONTENT_SIZE ? intrinsicWidth
+                : TaffyMath.clamp(intrinsicWidth, minSize.width, maxSize.width);
             containerOuterWidth = Math.max(containerOuterWidth, !Float.isNaN(paddingBorderSize.width) ? paddingBorderSize.width : 0);
         }
 
@@ -213,7 +215,8 @@ public class BlockComputer {
                 contentHeight = Math.max(contentHeight,
                     (containerOuterWidth - boxSizingAdjustment.width) / aspectRatio + boxSizingAdjustment.height);
             }
-            containerOuterHeight = TaffyMath.clamp(contentHeight, minSize.height, maxSize.height);
+            containerOuterHeight = inputs.sizingMode() == SizingMode.CONTENT_SIZE ? contentHeight
+                : TaffyMath.clamp(contentHeight, minSize.height, maxSize.height);
             containerOuterHeight = Math.max(containerOuterHeight, !Float.isNaN(paddingBorderSize.height) ? paddingBorderSize.height : 0);
         }
 
