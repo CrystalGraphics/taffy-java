@@ -329,6 +329,8 @@ Found with upstream's `block` pages read as flex columns:
   content where the ratio gives it
 - an `auto` cross margin on an item too big for its line went negative; the item now starts at the line's start
 - a relative inset took a percentage of a height that only the content had decided
+- `space-between` with no room falls back to plain `flex-start`, not a safe one
+- a column item's `max-height: min-content` is measured, as its `max-content` is
 
 ## Known, not done: fastutil
 

@@ -448,9 +448,10 @@ public class FlexboxComputer {
             }
             item.resolvedMinMain = styleMin;
 
-            // A column item capped at max-content is measured: the keyword has no length to resolve
+            // A column item capped at a content keyword is measured: the keyword has no length to resolve, and a
+            // height's min-content is its max-content
             TaffyDimension maxStyle = isRow ? null : item.style.getMaxSize().height;
-            if (maxStyle != null && maxStyle.isMaxContent()) {
+            if (maxStyle != null && (maxStyle.isMaxContent() || maxStyle.isMinContent())) {
                 item.maxMain = measureMain(item, knownSize, childParent, size(AvailableSpace.maxContent(), itemCrossSpace));
                 maxMainSide = item.maxMain;
             }
@@ -1508,10 +1509,8 @@ public class FlexboxComputer {
         if (count <= 1 || free <= 0f) {
             switch (mode) {
                 case STRETCH -> mode = AlignContent.FLEX_START;
-                case SPACE_BETWEEN -> {
-                    mode = AlignContent.FLEX_START;
-                    safe = true;
-                }
+                // CrystalGUI: not safe, as Chrome: in a reversed line it overflows past the far side
+                case SPACE_BETWEEN -> mode = AlignContent.FLEX_START;
                 case SPACE_AROUND, SPACE_EVENLY -> {
                     mode = AlignContent.CENTER;
                     safe = true;
