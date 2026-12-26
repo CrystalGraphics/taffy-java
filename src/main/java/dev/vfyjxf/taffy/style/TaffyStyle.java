@@ -47,6 +47,18 @@ public final class TaffyStyle {
     public boolean flowRoot = false;
 
     /**
+     * CrystalGUI: whether a {@code display: block} node is laid out as CSS has it, with floats, {@code clear} and
+     * collapsing margins. Off, block layout is as it was before those.
+     *
+     * <pre>{@code
+     * style.webLayout = true;                  // one node
+     * TaffyStyle.webLayoutByDefault = true;    // every style made after this, for tests and tools
+     * }</pre>
+     */
+    public boolean webLayout = webLayoutByDefault;
+    public static boolean webLayoutByDefault = false;
+
+    /**
      * Should size styles apply to the content box or the border box
      */
     public BoxSizing boxSizing = BoxSizing.BORDER_BOX;
@@ -453,6 +465,7 @@ public final class TaffyStyle {
         copy.floating = this.floating;
         copy.clear = this.clear;
         copy.flowRoot = this.flowRoot;
+        copy.webLayout = this.webLayout;
         copy.boxSizing = this.boxSizing;
         copy.overflow = this.overflow.copy();
         copy.scrollbarWidth = this.scrollbarWidth;

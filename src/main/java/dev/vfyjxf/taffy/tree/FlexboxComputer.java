@@ -47,6 +47,8 @@ public class FlexboxComputer {
     // The container, resolved once
     private FlexDirection dir;
     private boolean isRow;
+    /** CrystalGUI: {@link TaffyStyle#webLayout}. */
+    private boolean web;
     private boolean isReverse;
     private boolean isWrap;
     private boolean isWrapReverse;
@@ -161,20 +163,23 @@ public class FlexboxComputer {
         }
 
         // A max at or below the min decides the size; padding and border are its floor
-        float width = or(known.width, atLeast(or(max.width <= min.width ? min.width : NaN, styleWidth), pbWidth));
-        float height = or(known.height, atLeast(or(max.height <= min.height ? min.height : NaN, styleHeight), pbHeight));
+        // CrystalGUI: the floor holds for a size the parent hands down too, so width: 0 keeps its border
+        float width = atLeast(or(known.width, or(max.width <= min.width ? min.width : NaN, styleWidth)), pbWidth);
+        float height = atLeast(or(known.height, or(max.height <= min.height ? min.height : NaN, styleHeight)), pbHeight);
 
         if (inputs.runMode() == RunMode.COMPUTE_SIZE && !isNaN(width) && !isNaN(height)) {
             return LayoutOutput.fromOuterSize(new FloatSize(width, height));
         }
 
-        boolean heightIsDefinite = inputs.heightIsDefinite() || isNaN(known.height);
+        // CrystalGUI: today's layout resolves percentages against any height it was handed
+        boolean heightIsDefinite = !style.webLayout || inputs.heightIsDefinite() || isNaN(known.height);
         computeConstants(node, style, width, height, heightIsDefinite, min, max, padding);
         return computeFlex(node, inputs, width, height);
     }
 
     private void computeConstants(NodeId node, TaffyStyle style, float width, float height, boolean heightIsDefinite,
                                   FloatSize min, FloatSize max, FloatRect padding) {
+        web = style.webLayout;
         dir = style.getFlexDirection();
         isRow = dir.isRow();
         isReverse = dir.isReverse();
@@ -268,6 +273,11 @@ public class FlexboxComputer {
         float totalLineCross = determineContainerCrossSize(lines);
 
         FloatSize containerSize = size(containerMain, containerCross);
+        // CrystalGUI: today's layout gives a container of only out-of-flow children its padding and border, unless both
+        // its sizes are known
+        if (!web && items.isEmpty() && (isNaN(knownWidth) || isNaN(knownHeight))) {
+            containerSize = new FloatSize(insetLeft + insetRight, insetTop + insetBottom);
+        }
         if (inputs.runMode() == RunMode.COMPUTE_SIZE) {
             return LayoutOutput.fromOuterSize(containerSize);
         }
@@ -605,7 +615,8 @@ public class FlexboxComputer {
                     float least = intrinsicMainSize(lines, AvailableSpace.minContent(), availableCross) + inset;
                     outer = Math.max(availableMain.getValue(), least);
                 }
-            } else if (availableMain.isDefinite() || (availableMain.isMinContent() && isWrap)) {
+            // CrystalGUI: today's layout adds the bases up for any min-content size
+            } else if (availableMain.isDefinite() || (availableMain.isMinContent() && (isWrap || !web))) {
                 float longest = 0f;
                 for (FlexLine line : lines) {
                     float total = gaps(gapMain, line.items.size());
@@ -984,6 +995,11 @@ public class FlexboxComputer {
                     if (!isNaN(max) && item.style.getBoxSizing() == BoxSizing.CONTENT_BOX) max += item.pbCross;
                     item.targetCross = clamp(Math.max(0f, line.crossSize - item.marginCross()),
                         item.minCross, isKeyword(maxStyle) ? item.maxCross : max);
+                } else if (!isRow && !isWrap && isNaN(nodeInnerCross) && item.style.getSize().width.isPercent()) {
+                    // CrystalGUI: a percentage of a width the content decides resolves against that width, as in Chrome
+                    float width = item.style.getSize().width.maybeResolve(line.crossSize);
+                    if (item.style.getBoxSizing() == BoxSizing.CONTENT_BOX) width += item.pbCross;
+                    item.targetCross = clamp(width, item.minCross, item.maxCross);
                 } else {
                     item.targetCross = item.hypotheticalInnerCross;
                 }

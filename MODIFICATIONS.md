@@ -394,3 +394,19 @@ A flex item that can't shrink or grow counts for no less, or no more, than its b
 
 `height: stretch` in a block takes no margin that can collapse through the parent's edge, as upstream's
 `resolve_stretch_height` does.
+
+## `webLayout`: two layouts until the old defaults go
+
+`TaffyStyle.webLayout` picks between CSS's layout and the one CrystalGUI's existing apps were written against. Off, the
+default:
+
+- a `display: block` node goes to `tree/TodayBlockComputer`, `BlockComputer` as it was before floats and margin
+  collapsing;
+- in `FlexboxComputer`, a container whose children are all out of flow is only its padding and border unless both its
+  sizes are known; a percentage resolves against any height the parent hands down; and a min-content main size adds up
+  the flex bases.
+
+`TodayBlockComputer`, the branches and the flag go together.
+
+In both, a flex container's padding and border are a floor for a size its parent hands down, and a percentage width in a
+single-line column of unknown width resolves against the width the content and `min-width` give it.
