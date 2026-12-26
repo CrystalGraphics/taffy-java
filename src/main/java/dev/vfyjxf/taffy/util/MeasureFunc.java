@@ -42,4 +42,20 @@ public interface MeasureFunc {
     default boolean replaced() {
         return false;
     }
+
+    /**
+     * CrystalGUI: whether this content flows round the floats of its block formatting context, as CSS's line boxes do,
+     * rather than standing beside them as a box of its own.
+     */
+    default boolean flowsRoundFloats() {
+        return false;
+    }
+
+    /**
+     * CrystalGUI: the floats beside the node, given before it is measured where it {@link #flowsRoundFloats}: four
+     * numbers for each band, its top, bottom, and how far in it is taken from the left and from the right, all from the
+     * node's border box. Empty where there are none.
+     */
+    default void floats(float[] bands) {
+    }
 }

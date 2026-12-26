@@ -435,3 +435,9 @@ from Chromium's `layout/table/` (BSD-3-Clause). It does not span columns or rows
 
 - An absolute box in a table, a row group or a row (a positioned one holds it) is laid out against that box, by
   `BlockComputer.placeAbsolute`.
+
+## Lines round floats
+
+In the web layout, a leaf whose `MeasureFunc.flowsRoundFloats` is in its block's formatting context, as CSS line
+boxes are, rather than beside its floats as a box. `BlockComputer` hands it the floats before measuring it
+(`MeasureFunc.floats`, from `FloatContext.bands`).

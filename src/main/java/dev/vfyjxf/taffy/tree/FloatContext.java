@@ -64,6 +64,24 @@ final class FloatContext {
         return width;
     }
 
+    /**
+     * The bands below {@code y} that floats take room from, for a box that reaches {@code left} and {@code right} in
+     * from the context's edges: {top, bottom, left, right} each, from {@code y} and the box's own edges.
+     */
+    float[] bands(float y, float left, float right) {
+        float[] out = new float[segments.size() * 4];
+        int n = 0;
+        for (Segment segment : segments) {
+            float fromLeft = Math.max(0f, segment.left - left), fromRight = Math.max(0f, segment.right - right);
+            if (segment.bottom <= y || fromLeft == 0f && fromRight == 0f) continue;
+            out[n++] = Math.max(0f, segment.top - y);
+            out[n++] = segment.bottom - y;
+            out[n++] = fromLeft;
+            out[n++] = fromRight;
+        }
+        return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+    }
+
     /** Whether a float reaches below {@code y}. */
     boolean hasActiveFloats(float y) {
         return hasFloats && !segments.isEmpty() && segments.get(segments.size() - 1).bottom > y;

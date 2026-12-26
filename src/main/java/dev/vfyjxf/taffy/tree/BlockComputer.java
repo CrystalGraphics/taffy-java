@@ -1,5 +1,6 @@
 package dev.vfyjxf.taffy.tree;
 
+import dev.vfyjxf.taffy.util.MeasureFunc;
 import dev.vfyjxf.taffy.geometry.FloatPoint;
 import dev.vfyjxf.taffy.geometry.FloatRect;
 import dev.vfyjxf.taffy.geometry.FloatSize;
@@ -49,6 +50,7 @@ public class BlockComputer {
         int order;
         boolean isTable;
         boolean isInSameBfc;
+        MeasureFunc lines;
         TaffyFloat floating;
         TaffyClear clear;
         TaffyStyle style;
@@ -388,7 +390,10 @@ public class BlockComputer {
             item.style = childStyle;
             item.floating = item.position == TaffyPosition.ABSOLUTE ? TaffyFloat.NONE : childStyle.getFloating().physical(isRtl);
             item.clear = childStyle.getClear().physical(isRtl);
-            item.isInSameBfc = childStyle.getDisplay() == TaffyDisplay.BLOCK && !item.isTable
+            // CrystalGUI: a leaf of lines is in the context like a block, and breaks them round its floats itself
+            MeasureFunc lines = layoutComputer.tree().getMeasureFunc(item.nodeId);
+            if (lines != null && lines.flowsRoundFloats()) item.lines = lines;
+            item.isInSameBfc = item.lines != null || childStyle.getDisplay() == TaffyDisplay.BLOCK && !item.isTable
                 && !childStyle.getItemIsReplaced() && item.position != TaffyPosition.ABSOLUTE
                 && item.floating == TaffyFloat.NONE && !establishesBfc(childStyle);
 
@@ -594,6 +599,7 @@ public class BlockComputer {
                     + activeMarginSet.copy().collapseWithMargin(nonAutoMargin.top).resolve();
                 child = context.child(Math.max(estimate, clearThreshold), insetLeft,
                     containerOuterWidth - width - insetLeft);
+                if (item.lines != null) item.lines.floats(child.bands());
                 output = layOutItem(item, known, parentSize, stretchWidth, runMode, child);
                 context.mergeAdjoining(child);
             } else {

@@ -325,10 +325,14 @@ dev/vfyjxf/taffy/style/AlignContent
   field public,static,final END Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final FLEX_END Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final FLEX_START Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final LEFT Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final RIGHT Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SAFE_CENTER Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SAFE_END Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SAFE_FLEX_END Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SAFE_FLEX_START Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final SAFE_LEFT Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final SAFE_RIGHT Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SAFE_START Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SPACE_AROUND Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SPACE_BETWEEN Ldev/vfyjxf/taffy/style/AlignContent;
@@ -337,6 +341,7 @@ dev/vfyjxf/taffy/style/AlignContent
   field public,static,final STRETCH Ldev/vfyjxf/taffy/style/AlignContent;
   method public isSafe ()Z
   method public keyword ()Ldev/vfyjxf/taffy/style/AlignContent;
+  method public physical (ZZ)Ldev/vfyjxf/taffy/style/AlignContent;
   method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/AlignContent;
   method public,static values ()[Ldev/vfyjxf/taffy/style/AlignContent;
 dev/vfyjxf/taffy/style/AlignItems
@@ -696,6 +701,33 @@ dev/vfyjxf/taffy/style/SubgridLineNames$Part
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+dev/vfyjxf/taffy/style/TableStyle
+  access public,final,record
+  extends java/lang/Record
+  method public <init> (Ldev/vfyjxf/taffy/style/TableStyle$Part;ZZFFZ)V
+  method public captionBottom ()Z
+  method public collapse ()Z
+  method public fixed ()Z
+  method public part ()Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  method public spacingX ()F
+  method public spacingY ()F
+  method public,final equals (Ljava/lang/Object;)Z
+  method public,final hashCode ()I
+  method public,final toString ()Ljava/lang/String;
+  method public,static of (Ldev/vfyjxf/taffy/style/TableStyle$Part;)Ldev/vfyjxf/taffy/style/TableStyle;
+dev/vfyjxf/taffy/style/TableStyle$Part
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final CAPTION Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  field public,static,final CELL Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  field public,static,final COLUMN Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  field public,static,final FOOTER_GROUP Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  field public,static,final HEADER_GROUP Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  field public,static,final ROW Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  field public,static,final ROW_GROUP Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  field public,static,final TABLE Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/TableStyle$Part;
+  method public,static values ()[Ldev/vfyjxf/taffy/style/TableStyle$Part;
 dev/vfyjxf/taffy/style/TaffyClear
   access public,final,enum
   extends java/lang/Enum
@@ -813,6 +845,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public border Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public boxSizing Ldev/vfyjxf/taffy/style/BoxSizing;
   field public clear Ldev/vfyjxf/taffy/style/TaffyClear;
+  field public collapsedBorder Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public columnGapNormal Z
   field public direction Ldev/vfyjxf/taffy/style/TaffyDirection;
   field public display Ldev/vfyjxf/taffy/style/TaffyDisplay;
@@ -857,7 +890,10 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public rowGapNormal Z
   field public scrollbarWidth F
   field public size Ldev/vfyjxf/taffy/geometry/TaffySize;
+  field public table Ldev/vfyjxf/taffy/style/TableStyle;
   field public textAlign Ldev/vfyjxf/taffy/style/TextAlign;
+  field public webLayout Z
+  field public,static webLayoutByDefault Z
   method public <init> ()V
   method public boxGenerationMode ()Ldev/vfyjxf/taffy/style/BoxGenerationMode;
   method public clearFlex ()Ldev/vfyjxf/taffy/style/TaffyStyle;
@@ -1238,6 +1274,11 @@ dev/vfyjxf/taffy/tree/TaffyTree$GridTracks
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+dev/vfyjxf/taffy/tree/TodayBlockComputer
+  access public
+  extends java/lang/Object
+  method public <init> (Ldev/vfyjxf/taffy/tree/LayoutComputer;)V
+  method public compute (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/LayoutInput;Ldev/vfyjxf/taffy/style/TaffyStyle;)Ldev/vfyjxf/taffy/tree/LayoutOutput;
 dev/vfyjxf/taffy/tree/grid/Grid
   access public,final
   extends java/lang/Object
@@ -1272,6 +1313,8 @@ dev/vfyjxf/taffy/util/MeasureFunc
   access public,abstract,interface
   extends java/lang/Object
   method public firstBaseline (F)F
+  method public floats ([F)V
+  method public flowsRoundFloats ()Z
   method public lastBaseline (F)F
   method public replaced ()Z
   method public,abstract measure (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;)Ldev/vfyjxf/taffy/geometry/FloatSize;

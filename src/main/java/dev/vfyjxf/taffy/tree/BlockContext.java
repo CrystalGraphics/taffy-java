@@ -59,6 +59,11 @@ final class BlockContext {
         contentRight = right + insetRight;
     }
 
+    /** The floats beside this block, from its border box: see {@link FloatContext#bands}. */
+    float[] bands() {
+        return floats.bands(y, left, right);
+    }
+
     boolean hasActiveFloats(float minY) {
         return floats.hasActiveFloats(minY + y);
     }
