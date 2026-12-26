@@ -256,6 +256,13 @@ public class FlexboxComputer {
             nodeOuterMain = containerMain;
             LengthPercentage gap = isRow ? tree.getStyle(node).getGap().width : tree.getStyle(node).getGap().height;
             gapMain = gap.resolveOrZero(innerMain);
+            // CrystalGUI: a percentage padding or margin read as 0 while the content sized a row, and Chrome resolves
+            // it against that width once it has it
+            if (web && isRow && percentEdges(items)) {
+                items = generateItems(node);
+                determineFlexBaseSizes(items, availableMain, availableCross);
+                lines = collectLines(items, availableMain);
+            }
         }
 
         for (FlexLine line : lines) {
@@ -655,6 +662,17 @@ public class FlexboxComputer {
         }
         containerMain = Math.max(clamp(outer, minMain, maxMain), inset - gutterMain);
         innerMain = Math.max(containerMain - inset, 0f);
+    }
+
+    private static boolean percentEdges(List<FlexItem> items) {
+        for (FlexItem item : items) {
+            TaffyRect<LengthPercentage> padding = item.style.getPadding();
+            TaffyRect<LengthPercentageAuto> margin = item.style.getMargin();
+            if (padding.left.isPercent() || padding.right.isPercent() || padding.top.isPercent() || padding.bottom.isPercent()
+                    || margin.left.isPercent() || margin.right.isPercent() || margin.top.isPercent()
+                    || margin.bottom.isPercent()) return true;
+        }
+        return false;
     }
 
     private float basisLength(FlexItem item) {

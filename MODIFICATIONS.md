@@ -441,3 +441,8 @@ from Chromium's `layout/table/` (BSD-3-Clause). It does not span columns or rows
 In the web layout, a leaf whose `MeasureFunc.flowsRoundFloats` is in its block's formatting context, as CSS line
 boxes are, rather than beside its floats as a box. `BlockComputer` hands it the floats before measuring it
 (`MeasureFunc.floats`, from `FloatContext.bands`).
+
+## Percentage padding in a content-sized row
+
+In the web layout, `FlexboxComputer` builds a row's items again once its width has come from their content, where
+one has a percentage padding or margin: the percentage read as 0 while sizing, and resolves against that width.
