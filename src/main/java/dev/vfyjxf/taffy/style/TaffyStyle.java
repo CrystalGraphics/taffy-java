@@ -162,6 +162,8 @@ public final class TaffyStyle {
      * Should elements wrap, or stay in a single line?
      */
     public FlexWrap flexWrap = FlexWrap.NO_WRAP;
+    /** CrystalGUI: {@code flex-line-count}, the fewest lines a balanced container makes. */
+    public int flexLineCount = 1;
 
     // === Flexbox Item Properties ===
 
@@ -464,6 +466,7 @@ public final class TaffyStyle {
         copy.direction = this.direction;
         copy.flexDirection = this.flexDirection;
         copy.flexWrap = this.flexWrap;
+        copy.flexLineCount = this.flexLineCount;
         copy.flexBasis = this.flexBasis;
         copy.flexGrow = this.flexGrow;
         copy.flexShrink = this.flexShrink;
@@ -573,6 +576,8 @@ public final class TaffyStyle {
     public FlexDirection getFlexDirection() {return flexDirection;}
 
     public FlexWrap getFlexWrap() {return flexWrap;}
+
+    public int getFlexLineCount() {return flexLineCount;}
 
     /**
      * Returns the raw flex field value (may be NaN if not set)

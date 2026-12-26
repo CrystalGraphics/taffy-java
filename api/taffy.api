@@ -453,9 +453,14 @@ dev/vfyjxf/taffy/style/FlexDirection
 dev/vfyjxf/taffy/style/FlexWrap
   access public,final,enum
   extends java/lang/Enum
+  field public,static,final BALANCE Ldev/vfyjxf/taffy/style/FlexWrap;
   field public,static,final NO_WRAP Ldev/vfyjxf/taffy/style/FlexWrap;
   field public,static,final WRAP Ldev/vfyjxf/taffy/style/FlexWrap;
   field public,static,final WRAP_REVERSE Ldev/vfyjxf/taffy/style/FlexWrap;
+  field public,static,final WRAP_REVERSE_BALANCE Ldev/vfyjxf/taffy/style/FlexWrap;
+  method public isBalance ()Z
+  method public isMultiLine ()Z
+  method public isReverse ()Z
   method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/FlexWrap;
   method public,static values ()[Ldev/vfyjxf/taffy/style/FlexWrap;
 dev/vfyjxf/taffy/style/GridAutoFlow
@@ -790,6 +795,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public flexBasis Ldev/vfyjxf/taffy/style/TaffyDimension;
   field public flexDirection Ldev/vfyjxf/taffy/style/FlexDirection;
   field public flexGrow F
+  field public flexLineCount I
   field public flexShrink F
   field public flexWrap Ldev/vfyjxf/taffy/style/FlexWrap;
   field public gap Ldev/vfyjxf/taffy/geometry/TaffySize;
@@ -852,6 +858,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   method public getFlexBasis ()Ldev/vfyjxf/taffy/style/TaffyDimension;
   method public getFlexDirection ()Ldev/vfyjxf/taffy/style/FlexDirection;
   method public getFlexGrow ()F
+  method public getFlexLineCount ()I
   method public getFlexShrink ()F
   method public getFlexWrap ()Ldev/vfyjxf/taffy/style/FlexWrap;
   method public getGap ()Ldev/vfyjxf/taffy/geometry/TaffySize;

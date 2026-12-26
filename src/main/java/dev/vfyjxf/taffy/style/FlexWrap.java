@@ -13,5 +13,23 @@ public enum FlexWrap {
     WRAP,
     
     /** Items will wrap in the opposite direction to this item's FlexDirection */
-    WRAP_REVERSE;
+    WRAP_REVERSE,
+
+    // CrystalGUI: CSS's `balance`, with which the lines are made as even as they can be
+
+    BALANCE,
+    WRAP_REVERSE_BALANCE;
+
+    public boolean isMultiLine() {
+        return this != NO_WRAP;
+    }
+
+    /** Whether lines stack from the far side. */
+    public boolean isReverse() {
+        return this == WRAP_REVERSE || this == WRAP_REVERSE_BALANCE;
+    }
+
+    public boolean isBalance() {
+        return this == BALANCE || this == WRAP_REVERSE_BALANCE;
+    }
 }

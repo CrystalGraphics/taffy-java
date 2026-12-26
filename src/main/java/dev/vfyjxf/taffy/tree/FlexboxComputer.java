@@ -65,6 +65,8 @@ public class FlexboxComputer {
     private boolean alignContentSafe, justifySafe;
     private float nodeOuterMain, nodeOuterCross, nodeInnerMain, nodeInnerCross;
     private boolean mainIsDefinite, crossIsDefinite;
+    private boolean isBalance;
+    private int lineCount;
     private boolean hasDefiniteMain, hasDefiniteCross;
     private float containerMain, containerCross, innerMain, innerCross;
 
@@ -164,8 +166,10 @@ public class FlexboxComputer {
         dir = style.getFlexDirection();
         isRow = dir.isRow();
         isReverse = dir.isReverse();
-        isWrap = style.getFlexWrap() != FlexWrap.NO_WRAP;
-        isWrapReverse = style.getFlexWrap() == FlexWrap.WRAP_REVERSE;
+        isWrap = style.getFlexWrap().isMultiLine();
+        isWrapReverse = style.getFlexWrap().isReverse();
+        isBalance = style.getFlexWrap().isBalance();
+        lineCount = isBalance ? Math.max(1, style.getFlexLineCount()) : 1;
         rtl = layoutComputer.resolveDirection(node) == TaffyDirection.RTL;
 
         // normal behaves as stretch, except for justify-content where stretch is flex-start
@@ -416,7 +420,7 @@ public class FlexboxComputer {
 
             AvailableSpace itemCrossSpace;
             if (availableCross.isDefinite()) {
-                float space = Math.max(0f, or(nodeInnerCross, availableCross.getValue()) - item.marginCross());
+                float space = Math.max(0f, perLine(or(nodeInnerCross, availableCross.getValue())) - item.marginCross());
                 itemCrossSpace = AvailableSpace.definite(clamp(space, minCrossSide, maxCrossSide));
             } else if (availableCross.isMinContent()) {
                 itemCrossSpace = isNaN(minCrossSide) ? availableCross : AvailableSpace.definite(minCrossSide);
@@ -513,13 +517,15 @@ public class FlexboxComputer {
         // CrystalGUI: a column's min-content height is its max-content height, as in Chrome
         if (!isRow && availableMain.isMinContent()) availableMain = AvailableSpace.maxContent();
         // CrystalGUI: a max size still wraps a column whose own height is indefinite, as Chrome does
-        if (!isWrap || (!mainIsDefinite && isNaN(maxMain))) {
+        if (!isWrap || (!isBalance && !mainIsDefinite && isNaN(maxMain))) {
             lines.add(new FlexLine(items));
             return lines;
         }
 
         AvailableSpace limit = availableMain;
-        if (!isNaN(maxMain)) {
+        if (!mainIsDefinite && isNaN(maxMain)) {
+            limit = AvailableSpace.maxContent();
+        } else if (!isNaN(maxMain)) {
             float available = availableMain.isDefinite() ? availableMain.getValue() : maxMain;
             if (!hasDefiniteMain) available = Math.min(available, maxMain);
             limit = AvailableSpace.definite(atLeast(available, minMain));
@@ -528,12 +534,21 @@ public class FlexboxComputer {
             limit = AvailableSpace.maxContent();
         }
 
-        if (limit.isMaxContent()) {
-            lines.add(new FlexLine(items));
-        } else if (limit.isMinContent()) {
+        if (limit.isMinContent()) {
             for (int i = 0; i < items.size(); i++) {
                 lines.add(new FlexLine(items.subList(i, i + 1)));
             }
+        } else if (isBalance && !items.isEmpty()) {
+            float[] sizes = new float[items.size()];
+            for (int i = 0; i < sizes.length; i++) sizes[i] = items.get(i).hypotheticalOuterMain;
+            float most = limit.isDefinite() ? limit.getValue() : Float.POSITIVE_INFINITY;
+            int start = 0;
+            for (int count : FlexBalancer.lineCounts(sizes, most, gapMain, lineCount)) {
+                lines.add(new FlexLine(items.subList(start, start + count)));
+                start += count;
+            }
+        } else if (limit.isMaxContent()) {
+            lines.add(new FlexLine(items));
         } else {
             int start = 0;
             while (start < items.size()) {
@@ -555,7 +570,9 @@ public class FlexboxComputer {
         float inset = insetMain();
         float outer = nodeOuterMain;
         if (isNaN(outer)) {
-            if (isRow && availableMain.isDefinite() && lines.size() == 1) {
+            if (isBalance && availableMain.isDefinite()) {
+                outer = balancedMainSize(lines, availableMain.getValue());
+            } else if (isRow && availableMain.isDefinite() && lines.size() == 1) {
                 // CrystalGUI: Rust adds up the flex bases here, which reads a basis of 0 as no width and ignores
                 // max-width. Chrome takes the max-content width, held to the space but not below min-content.
                 outer = intrinsicMainSize(lines, AvailableSpace.maxContent(), availableCross) + inset;
@@ -567,10 +584,7 @@ public class FlexboxComputer {
                 float longest = 0f;
                 for (FlexLine line : lines) {
                     float total = gaps(gapMain, line.items.size());
-                    for (FlexItem item : line.items) {
-                        // CrystalGUI: the margin goes on after the floor, so a negative one still counts
-                        total += Math.max(atLeast(item.basis, item.minMain), item.pbMain) + item.marginMain();
-                    }
+                    for (FlexItem item : line.items) total += basisLength(item);
                     longest = Math.max(longest, total);
                 }
                 outer = longest + inset;
@@ -581,6 +595,43 @@ public class FlexboxComputer {
         }
         containerMain = Math.max(clamp(outer, minMain, maxMain), inset - gutterMain);
         innerMain = Math.max(containerMain - inset, 0f);
+    }
+
+    private float basisLength(FlexItem item) {
+        // CrystalGUI: the margin goes on after the floor, so a negative one still counts
+        return Math.max(atLeast(item.basis, item.minMain), item.pbMain) + item.marginMain();
+    }
+
+    /**
+     * A balanced container's size in {@code available}: its longest line, or the longest it would have balanced with no
+     * limit where that's more and there's room.
+     */
+    private float balancedMainSize(List<FlexLine> lines, float available) {
+        float longest = 0f;
+        int count = 0;
+        for (FlexLine line : lines) {
+            float total = gaps(gapMain, line.items.size());
+            for (FlexItem item : line.items) total += basisLength(item);
+            longest = Math.max(longest, total);
+            count += line.items.size();
+        }
+        float size = longest + insetMain();
+        if (count == 0) return size;
+
+        float[] lengths = new float[count];
+        int at = 0;
+        for (FlexLine line : lines) {
+            for (FlexItem item : line.items) lengths[at++] = basisLength(item);
+        }
+        float widest = 0f;
+        int start = 0;
+        for (int items : FlexBalancer.lineCounts(lengths, Float.POSITIVE_INFINITY, gapMain, lineCount)) {
+            float total = gaps(gapMain, items);
+            for (int i = 0; i < items; i++) total += lengths[start + i];
+            widest = Math.max(widest, total);
+            start += items;
+        }
+        return Math.max(size, Math.min(widest + insetMain(), available));
     }
 
     /** CSS Flexbox 9.9.1: the min-content or max-content main size of the lines. */
@@ -644,11 +695,16 @@ public class FlexboxComputer {
         return mainSize;
     }
 
+    /** The cross space each line has to size in: {@code flex-line-count} divides what the container has. */
+    private float perLine(float space) {
+        return lineCount > 1 ? (space - gaps(gapCross, lineCount)) / lineCount : space;
+    }
+
     private float measuredContribution(FlexItem item, AvailableSpace availableMain, AvailableSpace availableCross,
                                        FloatSize innerSize) {
         AvailableSpace crossSpace = availableCross;
         if (crossSpace.isDefinite()) {
-            float space = Math.max(0f, or(nodeInnerCross, crossSpace.getValue()) - item.marginCross());
+            float space = Math.max(0f, perLine(or(nodeInnerCross, crossSpace.getValue())) - item.marginCross());
             crossSpace = AvailableSpace.definite(clamp(space, item.minCross, item.maxCross));
         }
         float minCrossSide = item.minCross, maxCrossSide = item.maxCross;
@@ -770,11 +826,11 @@ public class FlexboxComputer {
 
             AvailableSpace crossSpace = availableCross;
             if (crossSpace.isDefinite()) {
-                float space = Math.max(0f, crossSpace.getValue() - item.marginCross());
+                float space = Math.max(0f, perLine(crossSpace.getValue()) - item.marginCross());
                 crossSpace = AvailableSpace.definite(Math.max(clamp(space, minSide, maxSide), item.pbCross));
             }
             if (isKeyword(crossStyle)) {
-                float stretch = atLeast(sub(nodeInnerCross, item.marginCross()), 0f);
+                float stretch = atLeast(sub(perLine(nodeInnerCross), item.marginCross()), 0f);
                 if (crossStyle.isStretch()) {
                     if (!isNaN(stretch)) cross = atLeast(clamp(stretch, item.minCross, item.maxCross), item.pbCross);
                 } else {

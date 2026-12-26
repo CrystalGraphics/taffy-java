@@ -310,6 +310,12 @@ absolutely positioned box, `LAST_BASELINE` is `END`.
 At min-content, a flex item that doesn't shrink is held at its basis only where the basis is definite, as in Chrome:
 upstream holds it at a measured one too, which made a grid item as wide as its content's max-content.
 
+### `flex-wrap: balance`
+
+`FlexWrap.BALANCE` and `WRAP_REVERSE_BALANCE`, `TaffyStyle.flexLineCount`, and `tree/FlexBalancer`, ported from upstream's
+`flexbox_balance` feature. Unlike upstream, the line count divides the cross space only in a balanced container, as the
+property applies to no other.
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:
