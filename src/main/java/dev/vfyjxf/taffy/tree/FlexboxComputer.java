@@ -1025,7 +1025,7 @@ public class FlexboxComputer {
                 if (inLastBaselineAlignment(item)) maxLast = Math.max(maxLast, item.last);
                 maxBaseline = Math.max(maxBaseline, item.baseline);
                 if (inBaselineAlignment(item)) {
-                    maxBelowBaseline = Math.max(maxBelowBaseline, item.outerTargetCross - item.baseline);
+                    maxBelowBaseline = Math.max(maxBelowBaseline, item.outerTargetCross - (isRow ? item.baseline : 0f));
                 }
             }
             for (FlexItem item : line.items) {
@@ -1058,7 +1058,10 @@ public class FlexboxComputer {
             case FLEX_END -> isWrapReverse ^ reversed ? 0f : free;
             case CENTER -> free / 2f;
             case BASELINE -> {
-                if (!isRow) yield isWrapReverse ^ (reversed && !isWrap) ? free : 0f;
+                // CrystalGUI: a column's baselines are its items' left edges, so right to left the group keeps them lined
+                // up and sits at the start as one, as in Chrome. maxBelowBaseline is the widest of them there
+                if (!isRow) yield isWrapReverse ^ (reversed && !isWrap)
+                    ? free - (reversed && !isWrap ? maxBelowBaseline - item.outerTargetCross : 0f) : 0f;
                 // wrap-reverse puts the group of baselines against the line's bottom
                 yield isWrapReverse
                     ? free + item.outerTargetCross - maxBelowBaseline - item.baseline

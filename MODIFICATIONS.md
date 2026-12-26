@@ -386,3 +386,6 @@ it is as wide as its lines. Rust Taffy measures it as one line.
 
 A column item with an `aspect-ratio`, no basis and no width yet takes its base height from its content's width through
 the ratio.
+
+In a right-to-left column, `align-self: baseline` items line up on their left edges and the group sits at the start,
+as in Chrome.
