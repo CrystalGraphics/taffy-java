@@ -1225,6 +1225,10 @@ public class FlexboxComputer {
         for (FlexItem item : first.items) {
             if (inBaselineAlignment(item)) return item.baseline;
         }
+        // CrystalGUI: a line with only a last-baseline group takes its baseline from that, as Chrome
+        for (FlexItem item : first.items) {
+            if (web && inLastBaselineAlignment(item)) return item.baseline;
+        }
         // CrystalGUI: Chrome takes the item at the line's visual start, which in row-reverse is its last
         return first.items.get(web && isReverse ? first.items.size() - 1 : 0).baseline;
     }
@@ -1237,6 +1241,10 @@ public class FlexboxComputer {
         if (!isRow) return items.get(isReverse ? 0 : items.size() - 1).last;
         for (FlexItem item : items) {
             if (inLastBaselineAlignment(item)) return item.last;
+        }
+        // CrystalGUI: and the last baseline from a first-baseline group where there is no other
+        for (FlexItem item : items) {
+            if (web && inBaselineAlignment(item)) return item.last;
         }
         return items.get(web && isReverse ? 0 : items.size() - 1).last;
     }
