@@ -57,5 +57,30 @@ public enum AlignContent {
      * The gap between the first and last items is exactly HALF the gap between items.
      * The gaps are distributed evenly in proportion to these ratios.
      */
-    SPACE_AROUND;
+    SPACE_AROUND,
+
+    // CrystalGUI: CSS's `safe` before a position
+
+    SAFE_START,
+    SAFE_END,
+    SAFE_FLEX_START,
+    SAFE_FLEX_END,
+    SAFE_CENTER;
+
+    /** Whether content too big for its room goes to the start instead. */
+    public boolean isSafe() {
+        return ordinal() >= SAFE_START.ordinal();
+    }
+
+    /** This without {@code safe}: {@code SAFE_CENTER.keyword()} is {@code CENTER}. */
+    public AlignContent keyword() {
+        return switch (this) {
+            case SAFE_START -> START;
+            case SAFE_END -> END;
+            case SAFE_FLEX_START -> FLEX_START;
+            case SAFE_FLEX_END -> FLEX_END;
+            case SAFE_CENTER -> CENTER;
+            default -> this;
+        };
+    }
 }

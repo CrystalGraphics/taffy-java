@@ -294,6 +294,13 @@ Where it differs from Rust Taffy, to match Chrome:
 
 `BrowserLayoutTest` lists the flexbox pages that still differ.
 
+### `safe` and `self` alignment
+
+`AlignItems` has `SELF_START`, `SELF_END` and a `SAFE_` form of each position, and `AlignContent` a `SAFE_` form of its own:
+`keyword()` is the value without `safe`, `isSafe()` says whether it had it, and `AlignItems.resolved(opposite)` also turns
+the `self` pair into `start` or `end`. Flex and grid act on both. A `switch` over either enum needs `keyword()` or a
+`default`.
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:

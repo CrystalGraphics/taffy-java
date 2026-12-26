@@ -43,6 +43,8 @@ final class GridItem {
 
     final AlignItems alignSelf;
     final AlignItems justifySelf;
+    /** Whether {@code safe} was written before each: too big for its area, the item goes to the start. */
+    final boolean alignSafe, justifySafe;
     private final float aspectRatio;
 
     /** For a subgrid: its own items, while the grid that owns its tracks sizes them. */
@@ -60,12 +62,15 @@ final class GridItem {
     /** Set by the final layout: the baseline's place in the container. */
     float containerBaseline = NaN;
 
-    GridItem(NodeId node, TaffyStyle style, int order, AlignItems parentAlign, AlignItems parentJustify) {
+    GridItem(NodeId node, TaffyStyle style, int order, AlignItems parentAlign, AlignItems parentJustify, boolean opposite) {
         this.node = node;
         this.style = style;
         this.order = order;
-        this.alignSelf = or(style.getAlignSelf(), parentAlign);
-        this.justifySelf = or(style.justifySelf, parentJustify);
+        AlignItems align = or(style.getAlignSelf(), parentAlign), justify = or(style.justifySelf, parentJustify);
+        this.alignSafe = align.isSafe();
+        this.justifySafe = justify.isSafe();
+        this.alignSelf = align.resolved(false);
+        this.justifySelf = justify.resolved(opposite);
         this.aspectRatio = style.getAspectRatio();
     }
 

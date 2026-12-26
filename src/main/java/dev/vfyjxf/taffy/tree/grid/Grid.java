@@ -211,7 +211,7 @@ public final class Grid {
             TaffyStyle childStyle = tree.getStyle(child);
             if (childStyle.getBoxGenerationMode() == BoxGenerationMode.NONE
                 || childStyle.getPosition() == TaffyPosition.ABSOLUTE) continue;
-            GridItem item = new GridItem(child, childStyle, i, style.getAlignItems(), style.justifyItems);
+            GridItem item = new GridItem(child, childStyle, i, style.getAlignItems(), style.justifyItems, opposes(child));
             item.wantedColumns = wanted(columns, item, childStyle.gridColumn, childStyle.gridTemplateColumnsSubgrid);
             item.wantedRows = wanted(rows, item, childStyle.gridRow, childStyle.gridTemplateRowsSubgrid);
             anySubgrids |= item.isSubgrid();
@@ -318,7 +318,17 @@ public final class Grid {
 
     private AlignContent alignment(AbsoluteAxis axis) {
         AlignContent alignment = axis == HORIZONTAL ? style.justifyContent : style.alignContent;
-        return alignment == null || alignment == AlignContent.AUTO ? AlignContent.STRETCH : alignment;
+        return alignment == null || alignment == AlignContent.AUTO ? AlignContent.STRETCH : alignment.keyword();
+    }
+
+    private boolean safe(AbsoluteAxis axis) {
+        AlignContent alignment = axis == HORIZONTAL ? style.justifyContent : style.alignContent;
+        return alignment != null && alignment.isSafe();
+    }
+
+    /** Whether an item's own start is this grid's end, along the inline axis. */
+    private boolean opposes(NodeId item) {
+        return rightToLeft != (layout.resolveDirection(item) == TaffyDirection.RTL);
     }
 
     /** Tells each subgrid what it shares, as far as it is known, so it can be measured and laid out. */
@@ -505,6 +515,7 @@ public final class Grid {
                 default -> alignment;
             };
         }
+        if (free < 0f && safe(axis.axis)) alignment = AlignContent.START;
         switch (alignment) {
             case END, FLEX_END -> first = free;
             case CENTER -> first = free / 2f;
@@ -621,6 +632,8 @@ public final class Grid {
         width = Float.isNaN(both.width) ? TaffyMath.clamp(output.size().width, min.width, max.width) : both.width;
         height = Float.isNaN(both.height) ? TaffyMath.clamp(output.size().height, min.height, max.height) : both.height;
 
+        if (item.justifySafe && width + fixed.left + fixed.right > area.width) justify = AlignItems.START;
+        if (item.alignSafe && height + fixed.top + fixed.bottom > area.height) align = AlignItems.START;
         float x = left + within(area.width, width, justify, inset.left, inset.right, margin.left, margin.right, 0f,
             absolute, rightToLeft);
         float y = top + within(area.height, height, align, inset.top, inset.bottom, margin.top, margin.bottom,
@@ -683,7 +696,7 @@ public final class Grid {
                     new TaffySize<>(AvailableSpace.MAX_CONTENT, AvailableSpace.MAX_CONTENT), SizingMode.INHERENT_SIZE, NO_COLLAPSE);
             } else if (childStyle.getPosition() == TaffyPosition.ABSOLUTE) {
                 FloatRect area = absoluteArea(childStyle, size);
-                place(new GridItem(child, childStyle, i, style.getAlignItems(), style.justifyItems), area.left, area.top,
+                place(new GridItem(child, childStyle, i, style.getAlignItems(), style.justifyItems, opposes(child)), area.left, area.top,
                     new FloatSize(area.right - area.left, area.bottom - area.top), true);
             }
         }

@@ -42,5 +42,54 @@ public enum AlignItems {
     BASELINE,
     
     /** Stretch to fill the container */
-    STRETCH;
+    STRETCH,
+
+    // CrystalGUI: the start or end of the item's own direction, and CSS's `safe` before a position
+
+    SELF_START,
+    SELF_END,
+    SAFE_START,
+    SAFE_END,
+    SAFE_FLEX_START,
+    SAFE_FLEX_END,
+    SAFE_CENTER,
+    SAFE_SELF_START,
+    SAFE_SELF_END;
+
+    /** Whether a box too big for its room goes to the start instead. */
+    public boolean isSafe() {
+        return ordinal() >= SAFE_START.ordinal();
+    }
+
+    /** This without {@code safe}: {@code SAFE_CENTER.keyword()} is {@code CENTER}. */
+    public AlignItems keyword() {
+        return switch (this) {
+            case SAFE_START -> START;
+            case SAFE_END -> END;
+            case SAFE_FLEX_START -> FLEX_START;
+            case SAFE_FLEX_END -> FLEX_END;
+            case SAFE_CENTER -> CENTER;
+            case SAFE_SELF_START -> SELF_START;
+            case SAFE_SELF_END -> SELF_END;
+            default -> this;
+        };
+    }
+
+    /**
+     * The position a layout works with: no {@code safe}, and no {@code self}.
+     *
+     * <pre>{@code
+     * AlignItems align = raw.resolved(childIsRtl != containerIsRtl);   // along the inline axis
+     * AlignItems align = raw.resolved(false);                          // along the block axis
+     * boolean safe = raw.isSafe();                                     // ask before resolving
+     * }</pre>
+     *
+     * @param opposite whether the item's own start is the container's end on this axis
+     */
+    public AlignItems resolved(boolean opposite) {
+        AlignItems keyword = keyword();
+        if (keyword == SELF_START) return opposite ? END : START;
+        if (keyword == SELF_END) return opposite ? START : END;
+        return keyword;
+    }
 }

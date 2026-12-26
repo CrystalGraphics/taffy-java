@@ -552,7 +552,7 @@ public final class TaffyStyle {
         // AlignContent.AUTO (and legacy null) represent an unspecified value.
         // In flexbox, justify-content defaults to FLEX_START.
         if (justifyContent == null || justifyContent == AlignContent.AUTO) return JustifyContent.FLEX_START;
-        return switch (justifyContent) {
+        return switch (justifyContent.keyword()) {
             case FLEX_START -> JustifyContent.FLEX_START;
             case FLEX_END -> JustifyContent.FLEX_END;
             case CENTER -> JustifyContent.CENTER;
@@ -562,7 +562,7 @@ public final class TaffyStyle {
             case START -> JustifyContent.START;
             case END -> JustifyContent.END;
             case STRETCH -> JustifyContent.STRETCH;
-            case AUTO -> JustifyContent.FLEX_START; // defensive (handled above)
+            default -> JustifyContent.FLEX_START; // AUTO, handled above
         };
     }
 

@@ -61,6 +61,7 @@ public class FlexboxComputer {
     private AlignItems alignItems;
     private AlignContent alignContent;
     private AlignContent justifyContent;
+    private boolean alignContentSafe, justifySafe;
     private float nodeOuterMain, nodeOuterCross, nodeInnerMain, nodeInnerCross;
     private boolean mainIsDefinite, crossIsDefinite;
     private boolean hasDefiniteMain, hasDefiniteCross;
@@ -80,6 +81,7 @@ public class FlexboxComputer {
         float minMain, minCross, maxMain, maxCross;
         float aspectRatio;
         AlignItems alignSelf;
+        boolean alignSafe;
         TaffyPoint<Overflow> overflow;
         float shrink, grow;
         boolean basisIsDefinite;
@@ -165,8 +167,12 @@ public class FlexboxComputer {
 
         // normal behaves as stretch, except for justify-content where stretch is flex-start
         alignItems = or(style.getAlignItems(), AlignItems.STRETCH);
-        alignContent = or(style.getAlignContent(), AlignContent.STRETCH);
-        justifyContent = or(style.justifyContent, AlignContent.FLEX_START);
+        AlignContent content = or(style.getAlignContent(), AlignContent.STRETCH);
+        AlignContent justify = or(style.justifyContent, AlignContent.FLEX_START);
+        alignContentSafe = content.isSafe();
+        justifySafe = justify.isSafe();
+        alignContent = content.keyword();
+        justifyContent = justify.keyword();
 
         TaffyPoint<Overflow> overflow = style.getOverflow();
         float gutterWidth = overflow.y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f;
@@ -324,7 +330,9 @@ public class FlexboxComputer {
             if (style.getPosition() == TaffyPosition.RELATIVE) {
                 relativeInset(item, style.getInset(), innerWidth, innerHeight);
             }
-            item.alignSelf = or(style.getAlignSelf(), alignItems);
+            AlignItems align = or(style.getAlignSelf(), alignItems);
+            item.alignSafe = align.isSafe();
+            item.alignSelf = align.resolved(opposes(child, !isRow));
             item.overflow = style.getOverflow();
             item.grow = style.getFlexGrow();
             item.shrink = style.getFlexShrink();
@@ -347,6 +355,11 @@ public class FlexboxComputer {
         item.insetCross = !isRow && rtl
             ? or(-crossEnd, or(crossStart, 0f))
             : or(crossStart, or(-crossEnd, 0f));
+    }
+
+    /** Whether an item's own start is the container's end, which is only ever along the inline axis. */
+    private boolean opposes(NodeId child, boolean inlineAxis) {
+        return inlineAxis && (layoutComputer.resolveDirection(child) == TaffyDirection.RTL) != rtl;
     }
 
     private static boolean isStretched(FlexItem item, TaffyDimension crossStyle) {
@@ -884,7 +897,7 @@ public class FlexboxComputer {
                 }
                 free = 0f;
             }
-            AlignContent mode = fallback(free, count, justifyContent);
+            AlignContent mode = fallback(free, count, justifyContent, justifySafe);
             for (int i = 0; i < count; i++) {
                 FlexItem item = line.items.get(isReverse ? count - 1 - i : i);
                 item.offsetMain = alignmentOffset(free, count, gapMain, mode, isReverse, i == 0);
@@ -920,7 +933,8 @@ public class FlexboxComputer {
 
     private float crossOffset(FlexItem item, float free, float maxBaseline, float maxBelowBaseline) {
         boolean reversed = !isRow && rtl;
-        return switch (item.alignSelf) {
+        // CrystalGUI: a safe alignment that would overflow is the start
+        return switch (item.alignSafe && free < 0f ? AlignItems.START : item.alignSelf) {
             case START -> reversed ? free : 0f;
             case END -> reversed ? 0f : free;
             case FLEX_END -> isWrapReverse ^ reversed ? 0f : free;
@@ -954,7 +968,7 @@ public class FlexboxComputer {
     private void alignLines(List<FlexLine> lines, float totalLineCross) {
         int count = lines.size();
         float free = innerCross - totalLineCross - gaps(gapCross, count);
-        AlignContent mode = fallback(free, count, alignContent);
+        AlignContent mode = fallback(free, count, alignContent, alignContentSafe);
         for (int i = 0; i < count; i++) {
             FlexLine line = lines.get(isWrapReverse ? count - 1 - i : i);
             line.offsetCross = alignmentOffset(free, count, gapCross, mode, isWrapReverse, i == 0);
@@ -1065,9 +1079,9 @@ public class FlexboxComputer {
         float insetStart, insetEnd;   // NaN for auto
         float marginStart, marginEnd; // NaN for auto
         float areaStart, areaEnd;     // the static position's rectangle
-        Edge staticEdge;
+        Edge staticEdge, safeEdge;   // where a safe static position that overflows goes; null if not safe
         AlignItems alignment;         // null for normal
-        boolean inline, reversed, scrolls;
+        boolean inline, reversed, scrolls, safe;
         float imcbStart, imcbEnd;
 
         /** The inset-modified containing block. */
@@ -1142,7 +1156,9 @@ public class FlexboxComputer {
         /** Where the border box starts. */
         float position(float size, float[] margin) {
             if (isNaN(insetStart) && isNaN(insetEnd)) {
-                return align(areaStart, areaEnd, size + margin[0] + margin[1], staticEdge) + margin[0];
+                float box = size + margin[0] + margin[1];
+                Edge to = safeEdge != null && box > areaEnd - areaStart ? safeEdge : staticEdge;
+                return align(areaStart, areaEnd, box, to) + margin[0];
             }
             if (isNaN(insetEnd)) return imcbStart + margin[0];
             if (isNaN(insetStart)) return imcbEnd - size - margin[1];
@@ -1150,7 +1166,8 @@ public class FlexboxComputer {
 
             float marginBox = size + margin[0] + margin[1];
             Edge edge = edge();
-            if (marginBox <= imcbEnd - imcbStart || alignment == null) {
+            if (safe && marginBox > imcbEnd - imcbStart) edge = reversed ? Edge.END : Edge.START;
+            if (marginBox <= imcbEnd - imcbStart || alignment == null || safe) {
                 return align(imcbStart, imcbEnd, marginBox, edge) + margin[0];
             }
             // Too big: kept within the containing block where it can be
@@ -1235,15 +1252,22 @@ public class FlexboxComputer {
         x.areaEnd = containerSize.width - insetRight - paddingBoxLeft;
         y.areaStart = insetTop - paddingBoxTop;
         y.areaEnd = containerSize.height - insetBottom - paddingBoxTop;
-        x.alignment = or(style.justifySelf, null);
-        y.alignment = or(style.getAlignSelf(), null);
+        AlignItems justifySelf = or(style.justifySelf, null);
+        AlignItems alignSelf = or(style.getAlignSelf(), null);
+        x.safe = justifySelf != null && justifySelf.isSafe();
+        y.safe = alignSelf != null && alignSelf.isSafe();
+        x.alignment = justifySelf == null ? null : justifySelf.resolved(opposes(child, true));
+        y.alignment = alignSelf == null ? null : alignSelf.resolved(false);
         x.inline = true;
         x.reversed = rtl;
         TaffyPoint<Overflow> containerOverflow = tree.getStyle(node).getOverflow();
         x.scrolls = containerOverflow.x.isScrollContainer();
         y.scrolls = containerOverflow.y.isScrollContainer();
         (isRow ? x : y).staticEdge = mainStaticEdge();
-        (isRow ? y : x).staticEdge = crossStaticEdge(or(style.getAlignSelf(), alignItems));
+        AlignItems staticAlign = or(style.getAlignSelf(), alignItems);
+        Axis cross = isRow ? y : x;
+        cross.staticEdge = crossStaticEdge(staticAlign.resolved(opposes(child, !isRow)));
+        if (staticAlign.isSafe()) cross.safeEdge = crossStaticEdge(AlignItems.START);
         x.resolveImcb();
         y.resolveImcb();
 
@@ -1367,8 +1391,7 @@ public class FlexboxComputer {
 
     // ---------------------------------------------------------------- alignment
 
-    private static AlignContent fallback(float free, int count, AlignContent mode) {
-        boolean safe = false;
+    private static AlignContent fallback(float free, int count, AlignContent mode, boolean safe) {
         if (count <= 1 || free <= 0f) {
             switch (mode) {
                 case STRETCH -> mode = AlignContent.FLEX_START;

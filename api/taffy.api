@@ -324,11 +324,18 @@ dev/vfyjxf/taffy/style/AlignContent
   field public,static,final END Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final FLEX_END Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final FLEX_START Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final SAFE_CENTER Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final SAFE_END Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final SAFE_FLEX_END Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final SAFE_FLEX_START Ldev/vfyjxf/taffy/style/AlignContent;
+  field public,static,final SAFE_START Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SPACE_AROUND Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SPACE_BETWEEN Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final SPACE_EVENLY Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final START Ldev/vfyjxf/taffy/style/AlignContent;
   field public,static,final STRETCH Ldev/vfyjxf/taffy/style/AlignContent;
+  method public isSafe ()Z
+  method public keyword ()Ldev/vfyjxf/taffy/style/AlignContent;
   method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/AlignContent;
   method public,static values ()[Ldev/vfyjxf/taffy/style/AlignContent;
 dev/vfyjxf/taffy/style/AlignItems
@@ -340,8 +347,20 @@ dev/vfyjxf/taffy/style/AlignItems
   field public,static,final END Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final FLEX_END Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final FLEX_START Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SAFE_CENTER Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SAFE_END Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SAFE_FLEX_END Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SAFE_FLEX_START Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SAFE_SELF_END Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SAFE_SELF_START Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SAFE_START Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SELF_END Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final SELF_START Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final START Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final STRETCH Ldev/vfyjxf/taffy/style/AlignItems;
+  method public isSafe ()Z
+  method public keyword ()Ldev/vfyjxf/taffy/style/AlignItems;
+  method public resolved (Z)Ldev/vfyjxf/taffy/style/AlignItems;
   method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/AlignItems;
   method public,static values ()[Ldev/vfyjxf/taffy/style/AlignItems;
 dev/vfyjxf/taffy/style/AlignSelf
@@ -978,9 +997,9 @@ dev/vfyjxf/taffy/tree/LayoutCache
   extends java/lang/Object
   method public <init> ()V
   method public clear ()Z
-  method public get (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;)Ldev/vfyjxf/taffy/tree/LayoutOutput;
+  method public get (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;Z)Ldev/vfyjxf/taffy/tree/LayoutOutput;
   method public isEmpty ()Z
-  method public store (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;Ldev/vfyjxf/taffy/tree/LayoutOutput;)V
+  method public store (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;Ldev/vfyjxf/taffy/tree/LayoutOutput;Z)V
 dev/vfyjxf/taffy/tree/LayoutChangeListener
   access public,abstract,interface
   extends java/lang/Object
@@ -1002,8 +1021,10 @@ dev/vfyjxf/taffy/tree/LayoutInput
   extends java/lang/Record
   field public,static,final HIDDEN Ldev/vfyjxf/taffy/tree/LayoutInput;
   method public <init> (Ldev/vfyjxf/taffy/tree/RunMode;Ldev/vfyjxf/taffy/tree/SizingMode;Ldev/vfyjxf/taffy/tree/RequestedAxis;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/geometry/TaffyLine;)V
+  method public <init> (Ldev/vfyjxf/taffy/tree/RunMode;Ldev/vfyjxf/taffy/tree/SizingMode;Ldev/vfyjxf/taffy/tree/RequestedAxis;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/geometry/TaffyLine;Z)V
   method public availableSpace ()Ldev/vfyjxf/taffy/geometry/TaffySize;
   method public axis ()Ldev/vfyjxf/taffy/tree/RequestedAxis;
+  method public heightIsDefinite ()Z
   method public knownDimensions ()Ldev/vfyjxf/taffy/geometry/FloatSize;
   method public parentSize ()Ldev/vfyjxf/taffy/geometry/FloatSize;
   method public runMode ()Ldev/vfyjxf/taffy/tree/RunMode;
@@ -1127,7 +1148,7 @@ dev/vfyjxf/taffy/tree/TaffyTree
   method public disableRounding ()V
   method public enableRounding ()V
   method public getAllNodes ()Ljava/util/Set;
-  method public getCacheEntry (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;)Ldev/vfyjxf/taffy/tree/LayoutOutput;
+  method public getCacheEntry (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;Z)Ldev/vfyjxf/taffy/tree/LayoutOutput;
   method public getChildAtIndex (Ldev/vfyjxf/taffy/tree/NodeId;I)Ldev/vfyjxf/taffy/tree/NodeId;
   method public getChildren (Ldev/vfyjxf/taffy/tree/NodeId;)Ljava/util/List;
   method public getLayout (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/tree/Layout;
@@ -1162,7 +1183,7 @@ dev/vfyjxf/taffy/tree/TaffyTree
   method public setStyle (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/style/TaffyStyle;)V
   method public setSubgridTracks (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/grid/SubgridTracks;)V
   method public setUnroundedLayout (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/Layout;)V
-  method public storeCacheEntry (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;Ldev/vfyjxf/taffy/tree/LayoutOutput;)V
+  method public storeCacheEntry (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;Ldev/vfyjxf/taffy/tree/RunMode;Ldev/vfyjxf/taffy/tree/LayoutOutput;Z)V
   method public subgridTracks (Ldev/vfyjxf/taffy/tree/NodeId;)Ldev/vfyjxf/taffy/tree/grid/SubgridTracks;
   method public totalNodeCount ()I
   method public watchTracks (Ldev/vfyjxf/taffy/tree/NodeId;Z)V

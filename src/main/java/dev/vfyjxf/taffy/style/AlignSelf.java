@@ -22,13 +22,13 @@ public enum AlignSelf {
      */
     public static AlignSelf fromAlignItems(AlignItems alignItems) {
         if (alignItems == null || alignItems == AlignItems.AUTO) return STRETCH;
-        return switch (alignItems) {
+        return switch (alignItems.resolved(false)) {
             case FLEX_START, START -> FLEX_START;
             case FLEX_END, END -> FLEX_END;
             case CENTER -> CENTER;
             case BASELINE -> BASELINE;
             case STRETCH -> STRETCH;
-            case AUTO -> STRETCH; // defensive (handled above)
+            default -> STRETCH; // AUTO, handled above
         };
     }
 
