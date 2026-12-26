@@ -7,11 +7,15 @@ import dev.vfyjxf.taffy.geometry.TaffyLine;
 import dev.vfyjxf.taffy.geometry.TaffyPoint;
 import dev.vfyjxf.taffy.geometry.TaffyRect;
 import dev.vfyjxf.taffy.geometry.TaffySize;
+import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.BoxGenerationMode;
 import dev.vfyjxf.taffy.style.BoxSizing;
 import dev.vfyjxf.taffy.style.TaffyDirection;
 import dev.vfyjxf.taffy.style.LengthPercentageAuto;
+import dev.vfyjxf.taffy.style.TaffyClear;
+import dev.vfyjxf.taffy.style.TaffyDisplay;
+import dev.vfyjxf.taffy.style.TaffyFloat;
 import dev.vfyjxf.taffy.style.Overflow;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import dev.vfyjxf.taffy.style.TaffyStyle;
@@ -26,7 +30,8 @@ import java.util.List;
 import static java.lang.Float.NaN;
 
 /**
- * Computes block layout for nodes with display: block.
+ * Computes block layout for nodes with display: block, floats and clearance included. Ported from Taffy's
+ * {@code block.rs} (MIT); absolute children are placed here and not hoisted as upstream does.
  */
 public class BlockComputer {
 
@@ -43,6 +48,10 @@ public class BlockComputer {
         NodeId nodeId;
         int order;
         boolean isTable;
+        boolean isInSameBfc;
+        TaffyFloat floating;
+        TaffyClear clear;
+        TaffyStyle style;
         FloatSize size;
         FloatSize minSize;
         FloatSize maxSize;
@@ -57,21 +66,21 @@ public class BlockComputer {
         FloatSize computedSize;
         FloatPoint staticPosition;
         boolean canBeCollapsedThrough;
+        /** Held until the container's height is known, so align-content can move it. */
+        Layout finalLayout;
     }
 
-    /**
-     * Result of performing final layout on in-flow children, including margin collapse info.
-     */
     private record InFlowLayoutResult(
         float contentHeight, CollapsibleMarginSet firstChildTopMarginSet,
-        CollapsibleMarginSet lastChildBottomMarginSet,
-        boolean allChildrenCanBeCollapsedThrough
+        CollapsibleMarginSet lastChildBottomMarginSet
     ) {}
 
     /**
      * Computes block layout for a node.
+     *
+     * @param inherited the parent block's formatting context, null where the node starts its own
      */
-    public LayoutOutput compute(NodeId node, LayoutInput inputs, TaffyStyle style) {
+    LayoutOutput compute(NodeId node, LayoutInput inputs, TaffyStyle style, BlockContext inherited) {
         TaffyTree tree = layoutComputer.getTree();
         FloatSize knownDimensions = inputs.knownDimensions();
         FloatSize parentSize = inputs.parentSize();
@@ -79,16 +88,18 @@ public class BlockComputer {
         RunMode runMode = inputs.runMode();
         TaffyLine<Boolean> verticalMarginsAreCollapsible = inputs.verticalMarginsAreCollapsible();
 
-        Float aspectRatio = style.getAspectRatio();
+        float aspectRatio = style.getAspectRatio();
         FloatRect padding = Resolve.resolveRectOrZero(style.getPadding(), parentSize.width);
         FloatRect border = Resolve.resolveRectOrZero(style.getBorder(), parentSize.width);
+        TaffyDirection direction = layoutComputer.resolveDirection(node);
+        boolean isRtl = direction != null && direction.isRtl();
 
         // Scrollbar gutter calculation - axes are transposed
         TaffyPoint<Overflow> overflow = style.getOverflow();
         float scrollbarWidth = style.getScrollbarWidth();
-        float scrollbarGutterRight = overflow.y == Overflow.SCROLL ? scrollbarWidth : 0f;
-        float scrollbarGutterBottom = overflow.x == Overflow.SCROLL ? scrollbarWidth : 0f;
-        FloatRect scrollbarGutter = new FloatRect(0f, scrollbarGutterRight, 0f, scrollbarGutterBottom);
+        float gutterX = overflow.y == Overflow.SCROLL ? scrollbarWidth : 0f;
+        float gutterY = overflow.x == Overflow.SCROLL ? scrollbarWidth : 0f;
+        FloatRect scrollbarGutter = new FloatRect(isRtl ? gutterX : 0f, isRtl ? 0f : gutterX, 0f, gutterY);
 
         FloatSize paddingBorderSize = new FloatSize(
             padding.left + padding.right + border.left + border.right,
@@ -99,51 +110,12 @@ public class BlockComputer {
                                         ? paddingBorderSize
                                         : new FloatSize(0f, 0f);
 
-        FloatSize size2 = Resolve.maybeResolveSize(style.getSize(), parentSize);
-        FloatSize sizeStyle = Resolve.maybeApplyAspectRatio(size2, aspectRatio);
-        sizeStyle = maybeAdd(sizeStyle, boxSizingAdjustment);
-
-        FloatSize size1 = Resolve.maybeResolveSize(style.getMinSize(), parentSize);
-        FloatSize minSize = Resolve.maybeApplyAspectRatio(size1, aspectRatio);
-        minSize = maybeAdd(minSize, boxSizingAdjustment);
-
-        FloatSize size = Resolve.maybeResolveSize(style.getMaxSize(), parentSize);
-        FloatSize maxSize = Resolve.maybeApplyAspectRatio(size, aspectRatio);
-        maxSize = maybeAdd(maxSize, boxSizingAdjustment);
-
-        // Determine margin collapsing behaviour
-        boolean ownMarginsCollapseWithChildrenStart =
-            verticalMarginsAreCollapsible.start &&
-            !style.getOverflow().x.isScrollContainer() &&
-            !style.getOverflow().y.isScrollContainer() &&
-            style.getPosition() == TaffyPosition.RELATIVE &&
-            padding.top == 0 &&
-            border.top == 0;
-
-        boolean ownMarginsCollapseWithChildrenEnd =
-            verticalMarginsAreCollapsible.end &&
-            !style.getOverflow().x.isScrollContainer() &&
-            !style.getOverflow().y.isScrollContainer() &&
-            style.getPosition() == TaffyPosition.RELATIVE &&
-            padding.bottom == 0 &&
-            border.bottom == 0 &&
-            Float.isNaN(sizeStyle.height);
-
-        TaffyLine<Boolean> ownMarginsCollapseWithChildren =
-            new TaffyLine<>(ownMarginsCollapseWithChildrenStart, ownMarginsCollapseWithChildrenEnd);
-
-        boolean hasStylesPreventingBeingCollapsedThrough =
-            !style.isBlock() ||
-            style.getOverflow().x.isScrollContainer() ||
-            style.getOverflow().y.isScrollContainer() ||
-            style.getPosition() == TaffyPosition.ABSOLUTE ||
-            (!Float.isNaN(style.getAspectRatio())) ||
-            padding.top > 0 ||
-            padding.bottom > 0 ||
-            border.top > 0 ||
-            border.bottom > 0 ||
-            (!Float.isNaN(sizeStyle.height) && sizeStyle.height > 0) ||
-            (!Float.isNaN(minSize.height) && minSize.height > 0);
+        FloatSize sizeStyle = maybeAdd(Resolve.maybeApplyAspectRatio(
+            Resolve.maybeResolveSize(style.getSize(), parentSize), aspectRatio), boxSizingAdjustment);
+        FloatSize minSize = maybeAdd(Resolve.maybeApplyAspectRatio(
+            Resolve.maybeResolveSize(style.getMinSize(), parentSize), aspectRatio), boxSizingAdjustment);
+        FloatSize maxSize = maybeAdd(Resolve.maybeApplyAspectRatio(
+            Resolve.maybeResolveSize(style.getMaxSize(), parentSize), aspectRatio), boxSizingAdjustment);
 
         FloatSize clampedStyleSize = inputs.sizingMode() == SizingMode.INHERENT_SIZE
                                      ? maybeClamp(sizeStyle, minSize, maxSize)
@@ -157,80 +129,84 @@ public class BlockComputer {
             ? minSize.height : NaN
         );
 
-        FloatSize styledBasedKnownDimensions = orChain(
-            knownDimensions,
-            minMaxDefiniteSize,
-            clampedStyleSize
-        );
-        styledBasedKnownDimensions = maybeMax(styledBasedKnownDimensions, paddingBorderSize);
+        FloatSize known = maybeMax(orChain(knownDimensions, minMaxDefiniteSize, clampedStyleSize), paddingBorderSize);
 
         // Short-circuit if size is known and we're only computing size
-        if (runMode == RunMode.COMPUTE_SIZE &&
-            !Float.isNaN(styledBasedKnownDimensions.width) &&
-            !Float.isNaN(styledBasedKnownDimensions.height)) {
-            return LayoutOutput.fromOuterSize(styledBasedKnownDimensions);
+        if (runMode == RunMode.COMPUTE_SIZE && !Float.isNaN(known.width) && !Float.isNaN(known.height)) {
+            return LayoutOutput.fromOuterSize(known);
         }
 
-        // Compute container content box size (inner size for resolving child percentages)
-        float contentBoxInsetWidth = padding.left + padding.right + border.left + border.right
-                                     + scrollbarGutter.left + scrollbarGutter.right;
-        float contentBoxInsetHeight = padding.top + padding.bottom + border.top + border.bottom
-                                      + scrollbarGutter.top + scrollbarGutter.bottom;
-        FloatSize containerContentBoxSize = new FloatSize(
-            !Float.isNaN(styledBasedKnownDimensions.width) ? styledBasedKnownDimensions.width - contentBoxInsetWidth : NaN,
-            !Float.isNaN(styledBasedKnownDimensions.height) ? styledBasedKnownDimensions.height - contentBoxInsetHeight : NaN
-        );
+        boolean establishesNewBfc = establishesBfc(style);
+        BlockContext context = inherited == null || establishesNewBfc ? BlockContext.root() : inherited;
 
-        // Generate item list
-        List<BlockItem> items = generateItemList(node, containerContentBoxSize);
+        boolean relative = style.getPosition() == TaffyPosition.RELATIVE;
+        boolean childrenAdjoinTop = verticalMarginsAreCollapsible.start && !establishesNewBfc && relative
+                                    && padding.top == 0 && border.top == 0;
+        boolean childrenAdjoinBottom = verticalMarginsAreCollapsible.end && !establishesNewBfc && relative
+                                       && padding.bottom == 0 && border.bottom == 0;
+        TaffyLine<Boolean> ownMarginsCollapseWithChildren =
+            new TaffyLine<>(childrenAdjoinTop, childrenAdjoinBottom && Float.isNaN(sizeStyle.height));
 
-        // Compute container width
-        float containerOuterWidth = styledBasedKnownDimensions.width;
+        boolean preventsCollapsingThrough = !style.isBlock() || context.isRoot() || establishesNewBfc || !relative
+                                            || padding.top > 0 || padding.bottom > 0 || border.top > 0 || border.bottom > 0;
+
+        float insetWidth = paddingBorderSize.width + scrollbarGutter.left + scrollbarGutter.right;
+        float insetHeight = paddingBorderSize.height + scrollbarGutter.top + scrollbarGutter.bottom;
+        context.contentInsets(padding.left + border.left + scrollbarGutter.left,
+                              padding.right + border.right + scrollbarGutter.right);
+
+        // A height the parent holds but never made definite is no basis for a child's percentage
+        float basisHeight = !inputs.heightIsDefinite() && !Float.isNaN(knownDimensions.height) ? NaN : known.height;
+        FloatSize contentBoxSize = new FloatSize(known.width - insetWidth, basisHeight - insetHeight);
+
+        List<BlockItem> items = generateItemList(node, contentBoxSize, isRtl);
+
+        float containerOuterWidth = known.width;
         if (Float.isNaN(containerOuterWidth)) {
-            // Content box inset includes scrollbar gutter (matches Rust's content_box_inset)
-            float contentBoxInsetH = padding.left + padding.right + border.left + border.right
-                                     + scrollbarGutter.left + scrollbarGutter.right;
-            AvailableSpace availableWidth = subtractFromAvailable(
-                availableSpace.width, contentBoxInsetH);
-            float intrinsicWidth = determineContentBasedContainerWidth(items, availableWidth)
-                                   + contentBoxInsetH;
+            AvailableSpace availableWidth = subtractFromAvailable(availableSpace.width, insetWidth);
+            float intrinsicWidth = determineContentBasedContainerWidth(items, availableWidth) + insetWidth;
             containerOuterWidth = TaffyMath.clamp(intrinsicWidth, minSize.width, maxSize.width);
             containerOuterWidth = Math.max(containerOuterWidth, !Float.isNaN(paddingBorderSize.width) ? paddingBorderSize.width : 0);
         }
 
         // Short-circuit if computing size and both dimensions known
-        if (runMode == RunMode.COMPUTE_SIZE && !Float.isNaN(styledBasedKnownDimensions.height)) {
-            return LayoutOutput.fromOuterSize(new FloatSize(containerOuterWidth, styledBasedKnownDimensions.height));
+        if (runMode == RunMode.COMPUTE_SIZE && !Float.isNaN(known.height)) {
+            return LayoutOutput.fromOuterSize(new FloatSize(containerOuterWidth, known.height));
         }
 
-        // Perform final layout on children
-        FloatRect resolvedPadding = Resolve.resolveRectOrZero(style.getPadding(), containerOuterWidth);
-        FloatRect resolvedBorder = Resolve.resolveRectOrZero(style.getBorder(), containerOuterWidth);
+        float resolveAgainst = Float.isNaN(parentSize.width) ? containerOuterWidth : parentSize.width;
+        FloatRect resolvedPadding = Resolve.resolveRectOrZero(style.getPadding(), resolveAgainst);
+        FloatRect resolvedBorder = Resolve.resolveRectOrZero(style.getBorder(), resolveAgainst);
         FloatRect contentBoxInset = new FloatRect(
             resolvedPadding.left + resolvedBorder.left + scrollbarGutter.left,
             resolvedPadding.right + resolvedBorder.right + scrollbarGutter.right,
             resolvedPadding.top + resolvedBorder.top + scrollbarGutter.top,
             resolvedPadding.bottom + resolvedBorder.bottom + scrollbarGutter.bottom
         );
+        if (context.isRoot()) {
+            context.setWidth(containerOuterWidth);
+            context.contentInsets(contentBoxInset.left, contentBoxInset.right);
+        }
 
+        float innerHeight = contentBoxSize.height;
         InFlowLayoutResult layoutResult = performFinalLayoutOnChildren(
-            items,
-            containerOuterWidth,
-            contentBoxInset,
-            style.getTextAlign(),
-            layoutComputer.resolveDirection(node),
-            ownMarginsCollapseWithChildren
-        );
+            items, runMode, containerOuterWidth, innerHeight, contentBoxInset, style.getTextAlign(), isRtl,
+            ownMarginsCollapseWithChildren, childrenAdjoinTop, childrenAdjoinBottom, context);
 
-        float containerOuterHeight = styledBasedKnownDimensions.height;
+        float intrinsicHeight = layoutResult.contentHeight;
+        // A formatting context holds its floats
+        if (context.isRoot()) {
+            intrinsicHeight = Math.max(intrinsicHeight, context.floatBottom() + contentBoxInset.bottom);
+        }
+
+        float containerOuterHeight = known.height;
         if (Float.isNaN(containerOuterHeight)) {
-            float contentHeight = layoutResult.contentHeight;
+            float contentHeight = intrinsicHeight;
             // Apply aspect-ratio: when height is auto and width is known, derive height from AR.
             // AR applies to the content box, so subtract/add box-sizing adjustment.
             if (!Float.isNaN(aspectRatio) && !Float.isNaN(containerOuterWidth)) {
-                float arDerivedHeight = (containerOuterWidth - boxSizingAdjustment.width) / aspectRatio
-                                        + boxSizingAdjustment.height;
-                contentHeight = Math.max(contentHeight, arDerivedHeight);
+                contentHeight = Math.max(contentHeight,
+                    (containerOuterWidth - boxSizingAdjustment.width) / aspectRatio + boxSizingAdjustment.height);
             }
             containerOuterHeight = TaffyMath.clamp(contentHeight, minSize.height, maxSize.height);
             containerOuterHeight = Math.max(containerOuterHeight, !Float.isNaN(paddingBorderSize.height) ? paddingBorderSize.height : 0);
@@ -238,50 +214,56 @@ public class BlockComputer {
 
         FloatSize finalOuterSize = new FloatSize(containerOuterWidth, containerOuterHeight);
 
-        if (runMode == RunMode.COMPUTE_SIZE) {
-            return LayoutOutput.fromOuterSize(finalOuterSize);
-        }
-
-        // Layout absolutely positioned children
-        // Absolute position inset is border + scrollbar gutter (not padding), per CSS spec
-        FloatRect absolutePositionInset = new FloatRect(
-            resolvedBorder.left + scrollbarGutter.left,
-            resolvedBorder.right + scrollbarGutter.right,
-            resolvedBorder.top + scrollbarGutter.top,
-            resolvedBorder.bottom + scrollbarGutter.bottom
-        );
-        performAbsoluteLayoutOnChildren(items, finalOuterSize, absolutePositionInset);
-
-        // Layout hidden children
+        float alignOffset = alignContentOffset(style.getAlignContent(),
+            containerOuterHeight - intrinsicHeight);
+        boolean childrenCollapseThrough = true;
         for (BlockItem item : items) {
-            TaffyStyle childStyle = tree.getStyle(item.nodeId);
-            if (childStyle.getBoxGenerationMode() == BoxGenerationMode.NONE) {
-                tree.setUnroundedLayout(item.nodeId, Layout.withOrder(item.order));
-                layoutComputer.computeChildLayout(item.nodeId, LayoutInput.hidden());
+            if (item.position == TaffyPosition.ABSOLUTE) {
+                item.staticPosition = new FloatPoint(item.staticPosition.x, item.staticPosition.y + alignOffset);
+                continue;
             }
+            if (item.floating == TaffyFloat.NONE && !item.canBeCollapsedThrough) childrenCollapseThrough = false;
         }
+        boolean canBeCollapsedThrough = !preventsCollapsingThrough && containerOuterHeight == 0f && childrenCollapseThrough;
 
-        FloatSize contentSize = computeContentSizeFromChildren(node);
+        CollapsibleMarginSet topMargin = ownMarginsCollapseWithChildren.start
+            ? layoutResult.firstChildTopMarginSet
+            : CollapsibleMarginSet.fromMargin(Resolve.resolveLpaOrZero(style.getMargin().top, parentSize.width));
+        // A box held open by its min-height keeps its last child's margin inside
+        boolean heldByMinHeight = !Float.isNaN(minSize.height) && minSize.height > 0 && minSize.height >= containerOuterHeight;
+        CollapsibleMarginSet bottomMargin = ownMarginsCollapseWithChildren.end && !heldByMinHeight
+            ? layoutResult.lastChildBottomMarginSet
+            : CollapsibleMarginSet.fromMargin(Resolve.resolveLpaOrZero(style.getMargin().bottom, parentSize.width));
 
-        // Determine whether this node can be collapsed through
-        boolean canBeCollapsedThrough = !hasStylesPreventingBeingCollapsedThrough &&
-                                        layoutResult.allChildrenCanBeCollapsedThrough;
+        FloatSize contentSize = FloatSize.zero();
+        if (runMode == RunMode.PERFORM_LAYOUT) {
+            for (BlockItem item : items) {
+                Layout layout = item.finalLayout;
+                if (layout == null) continue;
+                if (alignOffset != 0f) {
+                    layout = new Layout(layout.order(),
+                        new FloatPoint(layout.location().x, layout.location().y + alignOffset), layout.size(),
+                        layout.contentSize(), layout.scrollbarSize(), layout.border(), layout.padding(), layout.margin());
+                }
+                tree.setUnroundedLayout(item.nodeId, layout);
+            }
 
-        // Compute output margin sets
-        CollapsibleMarginSet topMargin;
-        if (ownMarginsCollapseWithChildren.start) {
-            topMargin = layoutResult.firstChildTopMarginSet;
-        } else {
-            float marginTop = Resolve.resolveLpaOrZero(style.getMargin().top, parentSize.width);
-            topMargin = CollapsibleMarginSet.fromMargin(marginTop);
-        }
+            // Absolute position inset is border + scrollbar gutter (not padding), per CSS spec
+            performAbsoluteLayoutOnChildren(items, finalOuterSize, new FloatRect(
+                resolvedBorder.left + scrollbarGutter.left,
+                resolvedBorder.right + scrollbarGutter.right,
+                resolvedBorder.top + scrollbarGutter.top,
+                resolvedBorder.bottom + scrollbarGutter.bottom));
 
-        CollapsibleMarginSet bottomMargin;
-        if (ownMarginsCollapseWithChildren.end) {
-            bottomMargin = layoutResult.lastChildBottomMarginSet;
-        } else {
-            float marginBottom = Resolve.resolveLpaOrZero(style.getMargin().bottom, parentSize.width);
-            bottomMargin = CollapsibleMarginSet.fromMargin(marginBottom);
+            int order = 0;
+            for (NodeId child : tree.getChildren(node)) {
+                if (tree.getStyle(child).getBoxGenerationMode() == BoxGenerationMode.NONE) {
+                    tree.setUnroundedLayout(child, Layout.withOrder(order));
+                    layoutComputer.computeChildLayout(child, LayoutInput.hidden());
+                }
+                order++;
+            }
+            contentSize = computeContentSizeFromChildren(node);
         }
 
         return new LayoutOutput(
@@ -292,6 +274,20 @@ public class BlockComputer {
             bottomMargin,
             canBeCollapsedThrough
         );
+    }
+
+    private static boolean establishesBfc(TaffyStyle style) {
+        TaffyPoint<Overflow> overflow = style.getOverflow();
+        AlignContent align = style.getAlignContent();
+        return style.isFlowRoot() || overflow.x.isScrollContainer() || overflow.y.isScrollContainer()
+            || align.keyword() == AlignContent.CENTER || align.keyword() == AlignContent.END
+            || align.keyword() == AlignContent.FLEX_END;
+    }
+
+    private static float alignContentOffset(AlignContent align, float free) {
+        if (align.keyword() == AlignContent.CENTER) return free / 2f;
+        if (align.keyword() == AlignContent.END || align.keyword() == AlignContent.FLEX_END) return free;
+        return 0f;
     }
 
     private FloatSize computeContentSizeFromChildren(NodeId node) {
@@ -318,7 +314,7 @@ public class BlockComputer {
         return contentSize;
     }
 
-    private List<BlockItem> generateItemList(NodeId node, FloatSize nodeInnerSize) {
+    private List<BlockItem> generateItemList(NodeId node, FloatSize nodeInnerSize, boolean isRtl) {
         TaffyTree tree = layoutComputer.getTree();
         List<BlockItem> items = new ArrayList<>();
 
@@ -368,6 +364,12 @@ public class BlockComputer {
             item.staticPosition = new FloatPoint(0f, 0f);
             item.canBeCollapsedThrough = false;
             item.isTable = childStyle.getItemIsTable();
+            item.style = childStyle;
+            item.floating = item.position == TaffyPosition.ABSOLUTE ? TaffyFloat.NONE : childStyle.getFloating().physical(isRtl);
+            item.clear = childStyle.getClear().physical(isRtl);
+            item.isInSameBfc = childStyle.getDisplay() == TaffyDisplay.BLOCK && !item.isTable
+                && !childStyle.getItemIsReplaced() && item.position != TaffyPosition.ABSOLUTE
+                && item.floating == TaffyFloat.NONE && !establishesBfc(childStyle);
 
             items.add(item);
         }
@@ -377,263 +379,352 @@ public class BlockComputer {
 
     private float determineContentBasedContainerWidth(List<BlockItem> items, AvailableSpace availableWidth) {
         float maxChildWidth = 0f;
+        FloatContext.IntrinsicWidth floats = null;
 
         for (BlockItem item : items) {
             if (item.position == TaffyPosition.ABSOLUTE) continue;
 
             FloatSize knownDimensions = maybeClamp(item.size, item.minSize, item.maxSize);
+            float marginSum = resolveMarginSumOrZero(item.margin, availableWidth.isDefinite() ? availableWidth.getValue() : NaN);
 
-            float width;
-            if (!Float.isNaN(knownDimensions.width)) {
-                width = knownDimensions.width;
-            } else {
-                float marginSum = resolveMarginSumOrZero(item.margin, availableWidth.isDefinite() ? availableWidth.getValue() : NaN);
-                AvailableSpace adjustedAvailable = subtractFromAvailable(availableWidth, marginSum);
-
-                LayoutOutput output = layoutComputer.performChildLayout(
+            float width = knownDimensions.width;
+            if (Float.isNaN(width)) {
+                width = layoutComputer.measureChildSize(
                     item.nodeId,
                     knownDimensions,
                     new FloatSize(NaN, NaN),
-                    new TaffySize<>(adjustedAvailable, AvailableSpace.minContent()),
+                    new TaffySize<>(subtractFromAvailable(availableWidth, marginSum), AvailableSpace.minContent()),
                     SizingMode.INHERENT_SIZE,
-                    new TaffyLine<>(true, true)
-                );
-                width = output.size().width + marginSum;
+                    new TaffyLine<>(item.isInSameBfc, item.isInSameBfc)
+                ).width;
             }
-            width = Math.max(width, item.paddingBorderSum.width);
+            width = Math.max(width, item.paddingBorderSum.width) + marginSum;
+
+            if (item.floating != TaffyFloat.NONE) {
+                if (floats == null) floats = new FloatContext.IntrinsicWidth(availableWidth);
+                floats.add(width, item.floating, item.clear);
+                continue;
+            }
             maxChildWidth = Math.max(maxChildWidth, width);
         }
 
-        return maxChildWidth;
+        return floats == null ? maxChildWidth : Math.max(maxChildWidth, floats.result());
+    }
+
+    /** The size an in-flow item is laid out at, given the width it has to fill. */
+    private FloatSize inFlowSize(BlockItem item, float stretchWidth, float innerHeight, FloatRect margin) {
+        // A table resolves its own size
+        if (item.isTable) return new FloatSize(NaN, NaN);
+        float width = Float.isNaN(item.size.width) ? stretchWidth : item.size.width;
+        width = TaffyMath.clamp(width, item.minSize.width, item.maxSize.width);
+        float height = item.size.height;
+        if (item.style.getSize().height.isStretch()) height = innerHeight - margin.top - margin.bottom;
+        return maybeClamp(new FloatSize(width, height), item.minSize, item.maxSize);
+    }
+
+    private LayoutOutput layOutItem(BlockItem item, FloatSize known, FloatSize parentSize, float stretchWidth,
+                                    RunMode runMode, BlockContext context) {
+        return layoutComputer.computeChildLayout(item.nodeId, new LayoutInput(
+            runMode,
+            SizingMode.INHERENT_SIZE,
+            RequestedAxis.BOTH,
+            known,
+            parentSize,
+            new TaffySize<>(AvailableSpace.definite(stretchWidth), AvailableSpace.maxContent()),
+            new TaffyLine<>(item.isInSameBfc, item.isInSameBfc)
+        ), context);
+    }
+
+    private static FloatPoint relativeOffset(BlockItem item, FloatSize parentSize, boolean isRtl) {
+        float left = item.inset.left.maybeResolve(parentSize.width);
+        float right = item.inset.right.maybeResolve(parentSize.width);
+        float top = item.inset.top.maybeResolve(parentSize.height);
+        float bottom = item.inset.bottom.maybeResolve(parentSize.height);
+        float x = isRtl ? (!Float.isNaN(right) ? -right : left) : (!Float.isNaN(left) ? left : -right);
+        float y = !Float.isNaN(top) ? top : -bottom;
+        return new FloatPoint(Float.isNaN(x) ? 0f : x, Float.isNaN(y) ? 0f : y);
+    }
+
+    private static FloatSize scrollbarSize(BlockItem item) {
+        return new FloatSize(
+            item.overflow.y == Overflow.SCROLL ? item.scrollbarWidth : 0f,
+            item.overflow.x == Overflow.SCROLL ? item.scrollbarWidth : 0f
+        );
     }
 
     private InFlowLayoutResult performFinalLayoutOnChildren(
         List<BlockItem> items,
+        RunMode runMode,
         float containerOuterWidth,
+        float innerHeight,
         FloatRect contentBoxInset,
         TextAlign textAlign,
-        TaffyDirection direction,
-        TaffyLine<Boolean> ownMarginsCollapseWithChildren) {
+        boolean isRtl,
+        TaffyLine<Boolean> ownMarginsCollapseWithChildren,
+        boolean childrenAdjoinTop,
+        boolean childrenAdjoinBottom,
+        BlockContext context) {
 
-        TaffyTree tree = layoutComputer.getTree();
-        float containerInnerWidth = containerOuterWidth - contentBoxInset.left - contentBoxInset.right;
-        FloatSize parentSize = new FloatSize(containerOuterWidth, NaN);
-        TaffySize<AvailableSpace> availableSpace = new TaffySize<>(
-            AvailableSpace.definite(containerInnerWidth),
-            AvailableSpace.minContent()
-        );
+        float innerWidth = Math.max(0f, containerOuterWidth - contentBoxInset.left - contentBoxInset.right);
+        FloatSize parentSize = new FloatSize(innerWidth, innerHeight);
+
+        // A top margin that stays inside settles where earlier floats are, as far as this block goes
+        if (!ownMarginsCollapseWithChildren.start) context.commitStrut();
 
         float committedYOffset = contentBoxInset.top;
         float yOffsetForAbsolute = contentBoxInset.top;
         CollapsibleMarginSet firstChildTopMarginSet = CollapsibleMarginSet.zero();
-        CollapsibleMarginSet activeCollapsibleMarginSet = CollapsibleMarginSet.zero();
+        CollapsibleMarginSet activeMarginSet = CollapsibleMarginSet.zero();
         boolean isCollapsingWithFirstMarginSet = true;
-        boolean allChildrenCanBeCollapsedThrough = true;
-
-        // Check RTL once at the start
-        boolean isRtl = direction != null && direction.isRtl();
+        // A collapsed-through item with clearance keeps its margins inside the parent
+        boolean activeSetHasClearance = false;
+        boolean hasActiveFloats = context.hasActiveFloats(committedYOffset);
 
         for (BlockItem item : items) {
             if (item.position == TaffyPosition.ABSOLUTE) {
-                // In RTL, static position starts from right
-                float staticX = isRtl
-                    ? (containerOuterWidth - contentBoxInset.right)
-                    : contentBoxInset.left;
+                float staticX = isRtl ? containerOuterWidth - contentBoxInset.right : contentBoxInset.left;
                 item.staticPosition = new FloatPoint(staticX, yOffsetForAbsolute);
                 continue;
             }
 
-            // Resolve margins
-            FloatRect itemMarginOpt = resolveMarginOptional(item.margin, containerOuterWidth);
-            FloatRect itemNonAutoMargin = new FloatRect(
-                Float.isNaN(itemMarginOpt.left) ? 0f : itemMarginOpt.left,
-                Float.isNaN(itemMarginOpt.right) ? 0f : itemMarginOpt.right,
-                Float.isNaN(itemMarginOpt.top) ? 0f : itemMarginOpt.top,
-                Float.isNaN(itemMarginOpt.bottom) ? 0f : itemMarginOpt.bottom
+            FloatRect margin = resolveMarginOptional(item.margin, innerWidth);
+            FloatRect nonAutoMargin = new FloatRect(
+                Float.isNaN(margin.left) ? 0f : margin.left,
+                Float.isNaN(margin.right) ? 0f : margin.right,
+                Float.isNaN(margin.top) ? 0f : margin.top,
+                Float.isNaN(margin.bottom) ? 0f : margin.bottom
             );
-            float itemNonAutoXMarginSum = itemNonAutoMargin.left + itemNonAutoMargin.right;
+            float marginX = nonAutoMargin.left + nonAutoMargin.right;
+            FloatPoint offset = relativeOffset(item, parentSize, isRtl);
 
-            FloatSize knownDimensions;
-            if (item.isTable) {
-                knownDimensions = new FloatSize(NaN, NaN);
-            } else {
-                float width = Float.isNaN(item.size.width) ? containerInnerWidth - itemNonAutoXMarginSum : item.size.width;
-                width = TaffyMath.clamp(width, item.minSize.width, item.maxSize.width);
-                knownDimensions = maybeClamp(
-                    new FloatSize(width, item.size.height),
-                    item.minSize,
-                    item.maxSize
-                );
-            }
-
-            LayoutOutput itemOutput = layoutComputer.performChildLayout(
-                item.nodeId,
-                knownDimensions,
-                parentSize,
-                new TaffySize<>(
-                    subtractFromAvailable(availableSpace.width, itemNonAutoXMarginSum),
-                    availableSpace.height
-                ),
-                SizingMode.INHERENT_SIZE,
-                new TaffyLine<>(true, true)
-            );
-
-            FloatSize finalSize = itemOutput.size();
-
-            // Get margin collapse info from child layout
-            CollapsibleMarginSet topMarginSet = itemOutput.topMargin().copy()
-                                                          .collapseWithMargin(!Float.isNaN(itemMarginOpt.top) ? itemMarginOpt.top : 0f);
-            CollapsibleMarginSet bottomMarginSet = itemOutput.bottomMargin().copy()
-                                                             .collapseWithMargin(!Float.isNaN(itemMarginOpt.bottom) ? itemMarginOpt.bottom : 0f);
-
-            // Expand auto margins
-            float freeXSpace = Math.max(0, containerInnerWidth - finalSize.width - itemNonAutoXMarginSum);
-            int autoMarginCount = (item.margin.left.isAuto() ? 1 : 0) + (item.margin.right.isAuto() ? 1 : 0);
-            float xAxisAutoMarginSize = autoMarginCount > 0 ? freeXSpace / autoMarginCount : 0;
-
-            FloatRect resolvedMargin = new FloatRect(
-                Float.isNaN(itemMarginOpt.left) ? xAxisAutoMarginSize : itemMarginOpt.left,
-                Float.isNaN(itemMarginOpt.right) ? xAxisAutoMarginSize : itemMarginOpt.right,
-                topMarginSet.resolve(),
-                bottomMarginSet.resolve()
-            );
-
-            // Resolve item inset
-            float insetLeft = item.inset.left.maybeResolve(containerInnerWidth);
-            float insetRight = item.inset.right.maybeResolve(containerInnerWidth);
-            float insetTop = item.inset.top.maybeResolve(0f);
-            float insetBottom = item.inset.bottom.maybeResolve(0f);
-            float insetOffsetX = !Float.isNaN(insetLeft) ? insetLeft : (!Float.isNaN(insetRight) ? -insetRight : 0f);
-            float insetOffsetY = !Float.isNaN(insetTop) ? insetTop : (!Float.isNaN(insetBottom) ? -insetBottom : 0f);
-
-            // Compute y margin offset with margin collapse
-            float yMarginOffset;
-            if (isCollapsingWithFirstMarginSet && ownMarginsCollapseWithChildren.start) {
-                yMarginOffset = 0f;
-            } else {
-                yMarginOffset = activeCollapsibleMarginSet.copy()
-                                                          .collapseWithMargin(resolvedMargin.top).resolve();
-            }
-
-            item.computedSize = finalSize;
-            item.canBeCollapsedThrough = itemOutput.marginsCanCollapseThrough();
-
-            // Update static position for RTL
-            float staticX = isRtl
-                ? (containerOuterWidth - contentBoxInset.right)
-                : contentBoxInset.left;
-            item.staticPosition = new FloatPoint(
-                staticX,
-                committedYOffset + activeCollapsibleMarginSet.resolve()
-            );
-
-            float y = committedYOffset + insetOffsetY + yMarginOffset;
-
-            // Calculate x position based on direction
-            float itemOuterWidth = finalSize.width + resolvedMargin.left + resolvedMargin.right;
-            float freeSpace = containerInnerWidth - itemOuterWidth;
-            float x;
-
-            if (isRtl) {
-                // RTL: Default alignment is to the right (START in RTL)
-                // Calculate x so item aligns to right edge by default
-                x = contentBoxInset.left + freeSpace + resolvedMargin.left + insetOffsetX;
-
-                // Apply text alignment adjustments for RTL
-                if (itemOuterWidth < containerInnerWidth) {
-                    switch (textAlign) {
-                        case LEFT:
-                        case END:
-                            // Align to left (end in RTL) - subtract freeSpace from the right-aligned position
-                            x = contentBoxInset.left + resolvedMargin.left + insetOffsetX;
-                            break;
-                        case CENTER:
-                            // Center alignment
-                            x = contentBoxInset.left + freeSpace / 2 + resolvedMargin.left + insetOffsetX;
-                            break;
-                        default:
-                            // START, RIGHT, or default - stay right-aligned (already calculated above)
-                            break;
-                    }
+            if (item.floating != TaffyFloat.NONE) {
+                hasActiveFloats = true;
+                float available = Math.max(0f, innerWidth - marginX);
+                FloatSize known = maybeClamp(item.size, item.minSize, item.maxSize);
+                if (item.style.getSize().height.isStretch()) {
+                    known = new FloatSize(known.width, innerHeight - nonAutoMargin.top - nonAutoMargin.bottom);
                 }
-            } else {
-                // LTR: Default alignment is to the left
-                x = contentBoxInset.left + insetOffsetX + resolvedMargin.left;
+                LayoutOutput output = layoutComputer.computeChildLayout(item.nodeId, new LayoutInput(
+                    runMode, SizingMode.INHERENT_SIZE, RequestedAxis.BOTH, known, parentSize,
+                    new TaffySize<>(AvailableSpace.definite(available), AvailableSpace.maxContent()),
+                    new TaffyLine<>(false, false)));
+                FloatSize size = output.size();
 
-                // Apply text alignment adjustments for LTR
-                if (itemOuterWidth < containerInnerWidth) {
-                    switch (textAlign) {
-                        case RIGHT:
-                        case END:
-                            x += freeSpace;
-                            break;
-                        case CENTER:
-                            x += freeSpace / 2;
-                            break;
-                        default:
-                            break;
-                    }
+                boolean adjoins = isCollapsingWithFirstMarginSet && ownMarginsCollapseWithChildren.start;
+                float y = adjoins ? committedYOffset : committedYOffset + activeMarginSet.resolve();
+                FloatPoint at = context.place(size.width + marginX,
+                    size.height + nonAutoMargin.top + nonAutoMargin.bottom, y, item.floating, item.clear, adjoins);
+                item.finalLayout = new Layout(item.order,
+                    new FloatPoint(at.x + nonAutoMargin.left + offset.x, at.y + nonAutoMargin.top + offset.y), size,
+                    output.contentSize(), scrollbarSize(item), item.border, item.padding, nonAutoMargin);
+                continue;
+            }
+
+            float yMarginOffset = 0f;
+            float stretchWidth = Math.max(0f, innerWidth - marginX);
+            float slotX = contentBoxInset.left, slotY = 0f, slotWidth = innerWidth;
+            boolean avoidsFloats = false, pushedBelowFloat = false;
+
+            if (!item.isInSameBfc) {
+                if (!isCollapsingWithFirstMarginSet || !ownMarginsCollapseWithChildren.start) {
+                    yMarginOffset = activeMarginSet.copy().collapseWithMargin(nonAutoMargin.top).resolve();
+                }
+                float minY = committedYOffset + yMarginOffset;
+                slotY = minY;
+                if (hasActiveFloats || context.hasActiveFloats(minY)) {
+                    FloatContext.Slot slot = findSlot(item, context, minY, nonAutoMargin, marginX, parentSize, innerHeight, runMode, isRtl);
+                    pushedBelowFloat = slot.y() > minY;
+                    hasActiveFloats = slot.segment() >= 0;
+                    avoidsFloats = true;
+                    stretchWidth = Math.max(Math.max(slot.stretchWidth(), -marginX), 0f);
+                    slotX = slot.x();
+                    slotY = slot.y();
+                    slotWidth = slot.borderWidth();
                 }
             }
 
-            FloatSize scrollbarSize = new FloatSize(
-                item.overflow.y == Overflow.SCROLL ? item.scrollbarWidth : 0f,
-                item.overflow.x == Overflow.SCROLL ? item.scrollbarWidth : 0f
+            FloatSize known = inFlowSize(item, stretchWidth, innerHeight, nonAutoMargin);
+            float clearThreshold = context.clearedThreshold(item.clear);
+
+            LayoutOutput output;
+            BlockContext child = null;
+            if (item.isInSameBfc) {
+                float width = Math.max(Float.isNaN(known.width) ? stretchWidth : known.width, item.paddingBorderSum.width);
+                float insetLeft = nonAutoMargin.left + contentBoxInset.left;
+                // Where the child will be, from its margin: its own collapsed children aren't known yet
+                float estimate = committedYOffset
+                    + activeMarginSet.copy().collapseWithMargin(nonAutoMargin.top).resolve();
+                child = context.child(Math.max(estimate, clearThreshold), insetLeft,
+                    containerOuterWidth - width - insetLeft);
+                output = layOutItem(item, known, parentSize, stretchWidth, runMode, child);
+                context.mergeAdjoining(child);
+            } else {
+                output = layOutItem(item, known, parentSize, stretchWidth, runMode, null);
+            }
+            FloatSize size = output.size();
+
+            CollapsibleMarginSet topMarginSet = output.topMargin().copy().collapseWithMargin(nonAutoMargin.top);
+            CollapsibleMarginSet bottomMarginSet = output.bottomMargin().copy().collapseWithMargin(nonAutoMargin.bottom);
+
+            float freeXSpace = Math.max(0f, stretchWidth - size.width);
+            int autoCount = (item.margin.left.isAuto() ? 1 : 0) + (item.margin.right.isAuto() ? 1 : 0);
+            float autoSize = autoCount > 0 ? freeXSpace / autoCount : 0f;
+            FloatRect resolved = new FloatRect(
+                Float.isNaN(margin.left) ? autoSize : margin.left,
+                Float.isNaN(margin.right) ? autoSize : margin.right,
+                nonAutoMargin.top,
+                nonAutoMargin.bottom
             );
 
-            Layout layout = new Layout(
-                item.order,
-                new FloatPoint(x, y),
-                finalSize,
-                itemOutput.contentSize(),
-                scrollbarSize,
-                item.border,
-                item.padding,
-                resolvedMargin
-            );
+            if (item.isInSameBfc
+                    && (!isCollapsingWithFirstMarginSet || !ownMarginsCollapseWithChildren.start)) {
+                yMarginOffset = activeMarginSet.copy().collapseWithSet(topMarginSet).resolve();
+            }
 
-            tree.setUnroundedLayout(item.nodeId, layout);
+            // Clearance (CSS 2.2 9.5.2): the item goes below the floats it clears when collapsing would leave it beside them
+            boolean hasClearance = false;
+            if (item.isInSameBfc && clearThreshold > Float.NEGATIVE_INFINITY) {
+                float hypothetical = committedYOffset + activeMarginSet.copy().collapseWithSet(topMarginSet).resolve();
+                if (context.hasAdjoiningFloat(item.clear) || hypothetical < clearThreshold) {
+                    hasClearance = true;
+                    float escaped = isCollapsingWithFirstMarginSet && ownMarginsCollapseWithChildren.start
+                        ? activeMarginSet.resolve() : 0f;
+                    yMarginOffset = clearThreshold - committedYOffset - escaped;
+                }
+            }
 
-            // Update first_child_top_margin_set
+            item.computedSize = size;
+            item.canBeCollapsedThrough = output.marginsCanCollapseThrough() && !hasClearance;
+
+            float x, y;
+            if (item.isInSameBfc) {
+                item.staticPosition = new FloatPoint(
+                    isRtl ? containerOuterWidth - contentBoxInset.right - size.width : contentBoxInset.left,
+                    Math.max(committedYOffset + activeMarginSet.resolve(), clearThreshold));
+                x = isRtl ? containerOuterWidth - contentBoxInset.right - size.width - resolved.right + offset.x
+                          : contentBoxInset.left + offset.x + resolved.left;
+                y = committedYOffset + yMarginOffset + offset.y;
+            } else {
+                item.staticPosition = new FloatPoint(isRtl ? slotX + slotWidth - size.width : slotX, slotY);
+                // Beside floats the slot already holds the fixed margins
+                float extraLeft = avoidsFloats ? resolved.left - nonAutoMargin.left : resolved.left;
+                float extraRight = avoidsFloats ? resolved.right - nonAutoMargin.right : resolved.right;
+                x = isRtl ? slotX + slotWidth - size.width - extraRight + offset.x : slotX + extraLeft + offset.x;
+                y = slotY + offset.y;
+            }
+
+            if (child != null) context.addFloatBottom(y - offset.y + child.floatBottom());
+
+            float free = innerWidth - (size.width + resolved.left + resolved.right);
+            if (free > 0f) {
+                if (isRtl) {
+                    if (textAlign == TextAlign.LEFT || textAlign == TextAlign.END) x -= free;
+                    else if (textAlign == TextAlign.CENTER) x -= free / 2f;
+                } else {
+                    if (textAlign == TextAlign.RIGHT || textAlign == TextAlign.END) x += free;
+                    else if (textAlign == TextAlign.CENTER) x += free / 2f;
+                }
+            }
+
+            item.finalLayout = new Layout(item.order, new FloatPoint(x, y), size, output.contentSize(),
+                scrollbarSize(item), item.border, item.padding, resolved);
+
             if (isCollapsingWithFirstMarginSet) {
-                if (item.canBeCollapsedThrough) {
-                    firstChildTopMarginSet
-                        .collapseWithSet(topMarginSet)
-                        .collapseWithSet(bottomMarginSet);
+                if (pushedBelowFloat || hasClearance) {
+                    // Separated from the parent's top by a float, so the margin stays inside
+                    isCollapsingWithFirstMarginSet = false;
+                } else if (item.canBeCollapsedThrough) {
+                    firstChildTopMarginSet.collapseWithSet(topMarginSet).collapseWithSet(bottomMarginSet);
                 } else {
                     firstChildTopMarginSet.collapseWithSet(topMarginSet);
                     isCollapsingWithFirstMarginSet = false;
                 }
             }
 
-            // Update active_collapsible_margin_set
             if (item.canBeCollapsedThrough) {
-                activeCollapsibleMarginSet
-                    .collapseWithSet(topMarginSet)
-                    .collapseWithSet(bottomMarginSet);
-                yOffsetForAbsolute = committedYOffset + finalSize.height + yMarginOffset;
+                activeMarginSet.collapseWithSet(topMarginSet).collapseWithSet(bottomMarginSet);
+                yOffsetForAbsolute = committedYOffset + size.height + yMarginOffset;
             } else {
-                committedYOffset += finalSize.height + yMarginOffset;
-                activeCollapsibleMarginSet = bottomMarginSet;
-                yOffsetForAbsolute = committedYOffset + activeCollapsibleMarginSet.resolve();
-                allChildrenCanBeCollapsedThrough = false;
+                committedYOffset = y - offset.y + size.height;
+                if (hasClearance && output.marginsCanCollapseThrough()) {
+                    committedYOffset -= topMarginSet.resolve();
+                    activeMarginSet = topMarginSet.copy().collapseWithSet(bottomMarginSet);
+                    activeSetHasClearance = true;
+                } else {
+                    activeMarginSet = bottomMarginSet;
+                    activeSetHasClearance = false;
+                }
+                yOffsetForAbsolute = committedYOffset + activeMarginSet.resolve();
+                context.commitStrut();
             }
         }
 
-        CollapsibleMarginSet lastChildBottomMarginSet = activeCollapsibleMarginSet;
-        float bottomYMarginOffset = ownMarginsCollapseWithChildren.end
-                                    ? 0f
-                                    : lastChildBottomMarginSet.resolve();
-
-        committedYOffset += contentBoxInset.bottom + bottomYMarginOffset;
-        float contentHeight = Math.max(0f, committedYOffset);
+        float bottomOffset;
+        if (activeSetHasClearance) {
+            bottomOffset = activeMarginSet.resolve();
+        } else if (childrenAdjoinBottom && ownMarginsCollapseWithChildren.end
+                || isCollapsingWithFirstMarginSet && childrenAdjoinTop) {
+            bottomOffset = 0f;
+        } else {
+            bottomOffset = activeMarginSet.resolve();
+        }
 
         return new InFlowLayoutResult(
-            contentHeight,
+            Math.max(0f, committedYOffset + contentBoxInset.bottom + bottomOffset),
             firstChildTopMarginSet,
-            lastChildBottomMarginSet,
-            allChildrenCanBeCollapsedThrough
+            activeSetHasClearance ? CollapsibleMarginSet.zero() : activeMarginSet
         );
+    }
+
+    /**
+     * The highest room beside the floats that holds an item with its own formatting context. The item is laid out there
+     * to learn its height, and moved on while that height reaches floats that leave too little.
+     */
+    private FloatContext.Slot findSlot(BlockItem item, BlockContext context, float minY, FloatRect margin, float marginX,
+                                       FloatSize parentSize, float innerHeight, RunMode runMode, boolean isRtl) {
+        float least = TaffyMath.clamp(item.size.height, item.minSize.height, item.maxSize.height);
+        if (Float.isNaN(least)) least = Float.isNaN(item.minSize.height) ? 0f : item.minSize.height;
+        least = Math.max(least, item.paddingBorderSum.height);
+
+        int after = -1;
+        while (true) {
+            FloatContext.Slot slot = context.findSlot(minY, least, margin.left, margin.right, isRtl, item.clear, after);
+            if (slot.segment() < 0) return slot;
+            if (fitsInSlot(item, slot, marginX)) {
+                FloatContext.Slot fitted = fitToSlot(item, context, slot, minY, least, margin, marginX, parentSize,
+                    innerHeight, runMode, isRtl, after);
+                if (fitted != null) return fitted;
+            }
+            after = slot.segment();
+        }
+    }
+
+    private static boolean fitsInSlot(BlockItem item, FloatContext.Slot slot, float marginX) {
+        float width = Float.isNaN(item.size.width)
+            ? Math.max(Math.max(slot.stretchWidth(), -marginX), 0f) : item.size.width;
+        width = TaffyMath.clamp(width, item.minSize.width, item.maxSize.width);
+        return Math.max(width, item.paddingBorderSum.width) <= slot.borderWidth() + FloatContext.FIT_TOLERANCE;
+    }
+
+    private FloatContext.Slot fitToSlot(BlockItem item, BlockContext context, FloatContext.Slot slot, float minY,
+                                        float least, FloatRect margin, float marginX, FloatSize parentSize,
+                                        float innerHeight, RunMode runMode, boolean isRtl, int after) {
+        // A table is never narrower than its content, so what it came out at is checked too
+        if (slot.height() == Float.POSITIVE_INFINITY && !item.isTable) return slot;
+        float stretchWidth = Math.max(Math.max(slot.stretchWidth(), -marginX), 0f);
+        while (true) {
+            FloatSize size = layOutItem(item, inFlowSize(item, stretchWidth, innerHeight, margin), parentSize,
+                stretchWidth, runMode, null).size();
+            if (item.isTable && size.width > slot.borderWidth() + FloatContext.FIT_TOLERANCE) return null;
+            if (size.height <= slot.height()) return slot;
+            slot = context.findSlot(minY, Math.max(size.height, least), margin.left, margin.right, isRtl, item.clear, after);
+            if (!fitsInSlot(item, slot, marginX)) return null;
+            float narrower = Math.max(Math.max(slot.stretchWidth(), -marginX), 0f);
+            if (narrower >= stretchWidth) {
+                return item.isTable && size.width > slot.borderWidth() + FloatContext.FIT_TOLERANCE ? null : slot;
+            }
+            stretchWidth = narrower;
+        }
     }
 
     /**

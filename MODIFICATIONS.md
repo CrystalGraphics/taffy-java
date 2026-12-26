@@ -370,3 +370,11 @@ as if it were a leaf, and lays its children out in that size. It's CSS's replace
 `TaffyTree.watchTracks(node, on)` asks for a grid's track starts and sizes at each layout, and
 `TaffyTree.gridTracks(node)` answers them (`Grid.compute`). CrystalGUI draws
 `column-rule` and `row-rule` between them; a grid nobody watches costs one empty-set check.
+
+## Block layout and floats
+
+`tree/BlockComputer` is ported again from Rust Taffy `src/compute/block.rs` at `6552ae5054ca75803adb724dccb2df611c01de94`,
+with `FloatContext` (`src/compute/float.rs`) and `BlockContext`. New style fields: `floating`, `clear`, `flowRoot`.
+
+Not ported: `justify-self` on a block's children, block baselines, hoisting of out-of-flow boxes, and `find_content_slot`
+(line boxes beside floats).

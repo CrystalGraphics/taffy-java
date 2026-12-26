@@ -2,6 +2,7 @@ package dev.vfyjxf.taffy.collection;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * CrystalGUI: a {@code long}-keyed map, open-addressed with linear probing, replacing fastutil's
@@ -123,6 +124,15 @@ public final class Long2ObjectOpenHashMap<V> {
             if (used[i]) result.add(keys[i]);
         }
         return result;
+    }
+
+    /** Whether any value passes {@code test}. Allocates nothing. */
+    @SuppressWarnings("unchecked")
+    public boolean anyValue(Predicate<V> test) {
+        for (int i = 0; i < used.length; i++) {
+            if (used[i] && test.test((V) values[i])) return true;
+        }
+        return false;
     }
 
     /**

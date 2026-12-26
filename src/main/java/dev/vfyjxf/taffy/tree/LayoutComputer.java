@@ -221,6 +221,17 @@ public class LayoutComputer {
      * Computes layout for a child, using cache if available.
      */
     public LayoutOutput computeChildLayout(NodeId node, LayoutInput inputs) {
+        return computeChildLayout(node, inputs, null);
+    }
+
+    /**
+     * CrystalGUI: lays out a child inside its parent's block formatting context.
+     *
+     * @param context null where the child starts its own
+     */
+    LayoutOutput computeChildLayout(NodeId node, LayoutInput inputs, BlockContext context) {
+        // Laying a block out places its floats in the context, which a cached answer would skip
+        if (context != null && tree.hasFloats()) return computeLayoutUncached(node, inputs, context);
 
         // Handle hidden layout
         if (inputs.runMode() == RunMode.PERFORM_HIDDEN_LAYOUT) {
@@ -228,7 +239,7 @@ public class LayoutComputer {
         }
 
         // CrystalGUI: nothing is read from or written to the cache while a width keyword is measured. @see #contentWidth
-        if (measuringContent > 0) return computeLayoutUncached(node, inputs);
+        if (measuringContent > 0) return computeLayoutUncached(node, inputs, context);
 
         // CrystalGUI: a node that was a subgrid and isn't an item of a grid now shares no tracks
         if (tree.subgridTracks(node) != null && !isGridItem(node)) tree.setSubgridTracks(node, null);
@@ -247,7 +258,7 @@ public class LayoutComputer {
         }
 
         // Compute layout
-        LayoutOutput output = computeLayoutUncached(node, inputs);
+        LayoutOutput output = computeLayoutUncached(node, inputs, context);
 
         // Store in cache
         tree.storeCacheEntry(
@@ -273,7 +284,7 @@ public class LayoutComputer {
     /**
      * Computes layout without using cache.
      */
-    private LayoutOutput computeLayoutUncached(NodeId node, LayoutInput inputs) {
+    private LayoutOutput computeLayoutUncached(NodeId node, LayoutInput inputs, BlockContext context) {
         TaffyStyle style = tree.getStyle(node);
         TaffyDisplay display = style.getDisplay();
         int childCount = tree.childCount(node);
@@ -291,15 +302,15 @@ public class LayoutComputer {
         MeasureFunc measure = tree.getMeasureFunc(node);
         if (measure != null && measure.replaced()) {
             LayoutOutput own = computeLeafLayout(node, inputs, style);
-            if (inputs.runMode() == RunMode.PERFORM_LAYOUT) computeContainerLayout(node, inputs.withKnownDimensions(own.size()), style);
+            if (inputs.runMode() == RunMode.PERFORM_LAYOUT) computeContainerLayout(node, inputs.withKnownDimensions(own.size()), style, null);
             return own;
         }
-        return computeContainerLayout(node, inputs, style);
+        return computeContainerLayout(node, inputs, style, context);
     }
 
-    private LayoutOutput computeContainerLayout(NodeId node, LayoutInput inputs, TaffyStyle style) {
+    private LayoutOutput computeContainerLayout(NodeId node, LayoutInput inputs, TaffyStyle style, BlockContext context) {
         return switch (style.getDisplay()) {
-            case BLOCK -> computeBlockLayout(node, inputs, style);
+            case BLOCK -> new BlockComputer(this).compute(node, inputs, style, context);
             case FLEX -> computeFlexboxLayout(node, inputs, style);
             case GRID -> computeGridLayout(node, inputs, style);
             default -> computeLeafLayout(node, inputs, style);
@@ -588,14 +599,6 @@ public class LayoutComputer {
         MeasureFunc measure = tree.getMeasureFunc(node);
         float baseline = measure == null ? Float.NaN : measure.firstBaseline(contentWidth);
         return new FloatPoint(Float.NaN, baseline + topInset);
-    }
-
-    /**
-     * Computes layout for a block container.
-     */
-    private LayoutOutput computeBlockLayout(NodeId node, LayoutInput inputs, TaffyStyle style) {
-        // Simplified block layout - full implementation in BlockComputer
-        return new BlockComputer(this).compute(node, inputs, style);
     }
 
     /**

@@ -39,6 +39,13 @@ public final class TaffyStyle {
      */
     public boolean itemIsReplaced = false;
 
+    /** CrystalGUI: {@code float}, in a block container. */
+    public TaffyFloat floating = TaffyFloat.NONE;
+    /** CrystalGUI: {@code clear}. */
+    public TaffyClear clear = TaffyClear.NONE;
+    /** CrystalGUI: {@code display: flow-root}, a block that keeps its floats and margins to itself. */
+    public boolean flowRoot = false;
+
     /**
      * Should size styles apply to the content box or the border box
      */
@@ -443,6 +450,9 @@ public final class TaffyStyle {
         copy.display = this.display;
         copy.itemIsTable = this.itemIsTable;
         copy.itemIsReplaced = this.itemIsReplaced;
+        copy.floating = this.floating;
+        copy.clear = this.clear;
+        copy.flowRoot = this.flowRoot;
         copy.boxSizing = this.boxSizing;
         copy.overflow = this.overflow.copy();
         copy.scrollbarWidth = this.scrollbarWidth;
@@ -518,6 +528,12 @@ public final class TaffyStyle {
     public boolean getItemIsTable() {return itemIsTable;}
 
     public boolean getItemIsReplaced() {return itemIsReplaced;}
+
+    public TaffyFloat getFloating() {return floating;}
+
+    public TaffyClear getClear() {return clear;}
+
+    public boolean isFlowRoot() {return flowRoot;}
 
     public BoxSizing getBoxSizing() {return boxSizing;}
 

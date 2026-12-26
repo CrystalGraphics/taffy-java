@@ -2,6 +2,7 @@ package dev.vfyjxf.taffy.tree;
 
 import dev.vfyjxf.taffy.geometry.FloatSize;
 import dev.vfyjxf.taffy.geometry.TaffySize;
+import dev.vfyjxf.taffy.style.TaffyFloat;
 import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -76,6 +77,13 @@ public class TaffyTree {
 
     /** Whether to round layout values */
     private boolean useRounding = true;
+
+    /** CrystalGUI: whether any node floats, in the layout running now. */
+    private boolean hasFloats;
+
+    boolean hasFloats() {
+        return hasFloats;
+    }
     
     /** Optional listener for layout change notifications */
     private LayoutChangeListener layoutChangeListener = null;
@@ -762,6 +770,7 @@ public class TaffyTree {
                                           MeasureFunc defaultMeasureFunc) {
         // This will be implemented by the compute module
         // For now, delegate to the LayoutComputer
+        hasFloats = nodes.anyValue(data -> data.getStyle().getFloating() != TaffyFloat.NONE);
         LayoutComputer computer = new LayoutComputer(this, defaultMeasureFunc);
         computer.computeLayout(rootNode, availableSpace);
         

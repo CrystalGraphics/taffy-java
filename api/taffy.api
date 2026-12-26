@@ -68,6 +68,7 @@ dev/vfyjxf/taffy/collection/Long2ObjectOpenHashMap
   extends java/lang/Object
   method public <init> ()V
   method public <init> (I)V
+  method public anyValue (Ljava/util/function/Predicate;)Z
   method public clear ()V
   method public containsKey (J)Z
   method public get (J)Ljava/lang/Object;
@@ -695,6 +696,18 @@ dev/vfyjxf/taffy/style/SubgridLineNames$Part
   method public,final equals (Ljava/lang/Object;)Z
   method public,final hashCode ()I
   method public,final toString ()Ljava/lang/String;
+dev/vfyjxf/taffy/style/TaffyClear
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final BOTH Ldev/vfyjxf/taffy/style/TaffyClear;
+  field public,static,final INLINE_END Ldev/vfyjxf/taffy/style/TaffyClear;
+  field public,static,final INLINE_START Ldev/vfyjxf/taffy/style/TaffyClear;
+  field public,static,final LEFT Ldev/vfyjxf/taffy/style/TaffyClear;
+  field public,static,final NONE Ldev/vfyjxf/taffy/style/TaffyClear;
+  field public,static,final RIGHT Ldev/vfyjxf/taffy/style/TaffyClear;
+  method public physical (Z)Ldev/vfyjxf/taffy/style/TaffyClear;
+  method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/TaffyClear;
+  method public,static values ()[Ldev/vfyjxf/taffy/style/TaffyClear;
 dev/vfyjxf/taffy/style/TaffyDimension
   access public,final
   extends java/lang/Object
@@ -772,6 +785,17 @@ dev/vfyjxf/taffy/style/TaffyDisplay
   field public,static,final NONE Ldev/vfyjxf/taffy/style/TaffyDisplay;
   method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/TaffyDisplay;
   method public,static values ()[Ldev/vfyjxf/taffy/style/TaffyDisplay;
+dev/vfyjxf/taffy/style/TaffyFloat
+  access public,final,enum
+  extends java/lang/Enum
+  field public,static,final INLINE_END Ldev/vfyjxf/taffy/style/TaffyFloat;
+  field public,static,final INLINE_START Ldev/vfyjxf/taffy/style/TaffyFloat;
+  field public,static,final LEFT Ldev/vfyjxf/taffy/style/TaffyFloat;
+  field public,static,final NONE Ldev/vfyjxf/taffy/style/TaffyFloat;
+  field public,static,final RIGHT Ldev/vfyjxf/taffy/style/TaffyFloat;
+  method public physical (Z)Ldev/vfyjxf/taffy/style/TaffyFloat;
+  method public,static valueOf (Ljava/lang/String;)Ldev/vfyjxf/taffy/style/TaffyFloat;
+  method public,static values ()[Ldev/vfyjxf/taffy/style/TaffyFloat;
 dev/vfyjxf/taffy/style/TaffyPosition
   access public,final,enum
   extends java/lang/Enum
@@ -788,6 +812,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public aspectRatio F
   field public border Ldev/vfyjxf/taffy/geometry/TaffyRect;
   field public boxSizing Ldev/vfyjxf/taffy/style/BoxSizing;
+  field public clear Ldev/vfyjxf/taffy/style/TaffyClear;
   field public columnGapNormal Z
   field public direction Ldev/vfyjxf/taffy/style/TaffyDirection;
   field public display Ldev/vfyjxf/taffy/style/TaffyDisplay;
@@ -798,6 +823,8 @@ dev/vfyjxf/taffy/style/TaffyStyle
   field public flexLineCount I
   field public flexShrink F
   field public flexWrap Ldev/vfyjxf/taffy/style/FlexWrap;
+  field public floating Ldev/vfyjxf/taffy/style/TaffyFloat;
+  field public flowRoot Z
   field public gap Ldev/vfyjxf/taffy/geometry/TaffySize;
   field public gridAutoColumns Ljava/util/List;
   field public gridAutoFlow Ldev/vfyjxf/taffy/style/GridAutoFlow;
@@ -849,6 +876,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   method public getBorder ()Ldev/vfyjxf/taffy/geometry/TaffyRect;
   method public getBoxGenerationMode ()Ldev/vfyjxf/taffy/style/BoxGenerationMode;
   method public getBoxSizing ()Ldev/vfyjxf/taffy/style/BoxSizing;
+  method public getClear ()Ldev/vfyjxf/taffy/style/TaffyClear;
   method public getDirection ()Ldev/vfyjxf/taffy/style/TaffyDirection;
   method public getDisplay ()Ldev/vfyjxf/taffy/style/TaffyDisplay;
   method public getEffectiveFlexBasis ()Ldev/vfyjxf/taffy/style/TaffyDimension;
@@ -861,6 +889,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   method public getFlexLineCount ()I
   method public getFlexShrink ()F
   method public getFlexWrap ()Ldev/vfyjxf/taffy/style/FlexWrap;
+  method public getFloating ()Ldev/vfyjxf/taffy/style/TaffyFloat;
   method public getGap ()Ldev/vfyjxf/taffy/geometry/TaffySize;
   method public getGridAutoColumns ()Ljava/util/List;
   method public getGridAutoFlow ()Ldev/vfyjxf/taffy/style/GridAutoFlow;
@@ -886,6 +915,7 @@ dev/vfyjxf/taffy/style/TaffyStyle
   method public getTextAlign ()Ldev/vfyjxf/taffy/style/TextAlign;
   method public hasAspectRatio ()Z
   method public isBlock ()Z
+  method public isFlowRoot ()Z
   method public setFlex (F)Ldev/vfyjxf/taffy/style/TaffyStyle;
   method public toString ()Ljava/lang/String;
 dev/vfyjxf/taffy/style/TextAlign
@@ -957,7 +987,6 @@ dev/vfyjxf/taffy/tree/BlockComputer
   access public
   extends java/lang/Object
   method public <init> (Ldev/vfyjxf/taffy/tree/LayoutComputer;)V
-  method public compute (Ldev/vfyjxf/taffy/tree/NodeId;Ldev/vfyjxf/taffy/tree/LayoutInput;Ldev/vfyjxf/taffy/style/TaffyStyle;)Ldev/vfyjxf/taffy/tree/LayoutOutput;
 dev/vfyjxf/taffy/tree/CollapsibleMarginSet
   access public,final
   extends java/lang/Object
