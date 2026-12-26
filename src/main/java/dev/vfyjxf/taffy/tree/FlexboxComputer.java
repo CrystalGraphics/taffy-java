@@ -1121,7 +1121,7 @@ public class FlexboxComputer {
                 // CrystalGUI: a column's baselines are its items' left edges, so right to left the group keeps them lined
                 // up and sits at the start as one, as in Chrome. maxBelowBaseline is the widest of them there
                 if (!isRow) yield isWrapReverse ^ (reversed && !isWrap)
-                    ? free - (reversed && !isWrap ? maxBelowBaseline - item.outerTargetCross : 0f) : 0f;
+                    ? free - (web || reversed && !isWrap ? maxBelowBaseline - item.outerTargetCross : 0f) : 0f;
                 // wrap-reverse puts the group of baselines against the line's bottom
                 yield isWrapReverse
                     ? free + item.outerTargetCross - maxBelowBaseline - item.baseline
