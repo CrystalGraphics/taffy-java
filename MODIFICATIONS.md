@@ -391,3 +391,6 @@ In a right-to-left column, `align-self: baseline` items line up on their left ed
 as in Chrome.
 
 A flex item that can't shrink or grow counts for no less, or no more, than its basis in its container's intrinsic size.
+
+`height: stretch` in a block takes no margin that can collapse through the parent's edge, as upstream's
+`resolve_stretch_height` does.

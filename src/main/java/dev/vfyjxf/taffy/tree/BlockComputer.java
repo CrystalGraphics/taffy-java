@@ -146,6 +146,9 @@ public class BlockComputer {
                                        && padding.bottom == 0 && border.bottom == 0;
         TaffyLine<Boolean> ownMarginsCollapseWithChildren =
             new TaffyLine<>(childrenAdjoinTop, childrenAdjoinBottom && Float.isNaN(sizeStyle.height));
+        // CrystalGUI: a margin that can pass through this box's edge is none of what `stretch` takes it from
+        topAdjoins = childrenAdjoinTop;
+        bottomAdjoins = childrenAdjoinBottom;
 
         boolean preventsCollapsingThrough = !style.isBlock() || context.isRoot() || establishesNewBfc || !relative
                                             || padding.top > 0 || padding.bottom > 0 || border.top > 0 || border.bottom > 0;
@@ -412,6 +415,8 @@ public class BlockComputer {
         return floats == null ? maxChildWidth : Math.max(maxChildWidth, floats.result());
     }
 
+    private boolean topAdjoins, bottomAdjoins;
+
     /** The size an in-flow item is laid out at, given the width it has to fill. */
     private FloatSize inFlowSize(BlockItem item, float stretchWidth, float innerHeight, FloatRect margin) {
         // A table resolves its own size
@@ -419,7 +424,9 @@ public class BlockComputer {
         float width = Float.isNaN(item.size.width) ? stretchWidth : item.size.width;
         width = TaffyMath.clamp(width, item.minSize.width, item.maxSize.width);
         float height = item.size.height;
-        if (item.style.getSize().height.isStretch()) height = innerHeight - margin.top - margin.bottom;
+        if (item.style.getSize().height.isStretch()) {
+            height = innerHeight - (topAdjoins ? 0f : margin.top) - (bottomAdjoins ? 0f : margin.bottom);
+        }
         return maybeClamp(new FloatSize(width, height), item.minSize, item.maxSize);
     }
 
