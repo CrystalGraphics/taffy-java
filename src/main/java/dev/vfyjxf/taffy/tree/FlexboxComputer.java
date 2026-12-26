@@ -141,6 +141,12 @@ public class FlexboxComputer {
 
         FloatSize min = borderBox(Resolve.maybeResolveSize(style.getMinSize(), parent), aspectRatio, adjustment);
         FloatSize max = borderBox(Resolve.maybeResolveSize(style.getMaxSize(), parent), aspectRatio, adjustment);
+        // CrystalGUI: a measurement of the content is not held to this box's own limits; whoever asked applies them.
+        // A wrapping box still needs its limit to know where its lines break
+        if (inputs.sizingMode() == SizingMode.CONTENT_SIZE && inputs.runMode() == RunMode.COMPUTE_SIZE
+                && !style.getFlexWrap().isMultiLine()) {
+            min = max = new FloatSize(NaN, NaN);
+        }
         float styleWidth = NaN, styleHeight = NaN;
         if (inputs.sizingMode() == SizingMode.INHERENT_SIZE) {
             FloatSize sized = borderBox(Resolve.maybeResolveSize(style.getSize(), parent), aspectRatio, adjustment);
@@ -441,6 +447,12 @@ public class FlexboxComputer {
             item.innerBasis = item.basis - item.pbMain;
 
             float styleMin = item.minMain;
+            // CrystalGUI: a min size written as a content keyword is that content, whatever the size and max say
+            TaffyDimension minStyle = isRow ? item.style.getMinSize().width : item.style.getMinSize().height;
+            if (minStyle != null && (minStyle.isMinContent() || minStyle.isMaxContent())) {
+                AvailableSpace keyword = isRow && minStyle.isMinContent() ? AvailableSpace.minContent() : AvailableSpace.maxContent();
+                styleMin = atLeast(measureMain(item, knownSize, childParent, size(keyword, itemCrossSpace)), item.pbMain);
+            }
             if (isNaN(styleMin) && (isRow ? item.overflow.x : item.overflow.y).isScrollContainer()) styleMin = 0f;
             if (isNaN(styleMin)) {
                 float minContent = measureMain(item, knownSize, childParent, size(AvailableSpace.minContent(), itemCrossSpace));

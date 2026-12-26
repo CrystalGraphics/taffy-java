@@ -331,6 +331,8 @@ Found with upstream's `block` pages read as flex columns:
 - a relative inset took a percentage of a height that only the content had decided
 - `space-between` with no room falls back to plain `flex-start`, not a safe one
 - a column item's `max-height: min-content` is measured, as its `max-content` is
+- a min size written as `min-content` or `max-content` is that content, past the size and the max
+- a box that doesn't wrap, measured for its content, isn't held to its own `min` and `max`; its parent applies them
 
 ## Known, not done: fastutil
 
