@@ -347,6 +347,7 @@ dev/vfyjxf/taffy/style/AlignItems
   field public,static,final END Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final FLEX_END Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final FLEX_START Ldev/vfyjxf/taffy/style/AlignItems;
+  field public,static,final LAST_BASELINE Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final SAFE_CENTER Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final SAFE_END Ldev/vfyjxf/taffy/style/AlignItems;
   field public,static,final SAFE_FLEX_END Ldev/vfyjxf/taffy/style/AlignItems;
@@ -1042,9 +1043,11 @@ dev/vfyjxf/taffy/tree/LayoutOutput
   field public,static,final DEFAULT Ldev/vfyjxf/taffy/tree/LayoutOutput;
   field public,static,final HIDDEN Ldev/vfyjxf/taffy/tree/LayoutOutput;
   method public <init> (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatPoint;Ldev/vfyjxf/taffy/tree/CollapsibleMarginSet;Ldev/vfyjxf/taffy/tree/CollapsibleMarginSet;Z)V
+  method public <init> (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/FloatPoint;Ldev/vfyjxf/taffy/tree/CollapsibleMarginSet;Ldev/vfyjxf/taffy/tree/CollapsibleMarginSet;ZLdev/vfyjxf/taffy/geometry/FloatPoint;)V
   method public bottomMargin ()Ldev/vfyjxf/taffy/tree/CollapsibleMarginSet;
   method public contentSize ()Ldev/vfyjxf/taffy/geometry/FloatSize;
   method public firstBaselines ()Ldev/vfyjxf/taffy/geometry/FloatPoint;
+  method public lastBaselines ()Ldev/vfyjxf/taffy/geometry/FloatPoint;
   method public marginsCanCollapseThrough ()Z
   method public size ()Ldev/vfyjxf/taffy/geometry/FloatSize;
   method public toString ()Ljava/lang/String;
@@ -1233,6 +1236,7 @@ dev/vfyjxf/taffy/util/MeasureFunc
   access public,abstract,interface
   extends java/lang/Object
   method public firstBaseline (F)F
+  method public lastBaseline (F)F
   method public replaced ()Z
   method public,abstract measure (Ldev/vfyjxf/taffy/geometry/FloatSize;Ldev/vfyjxf/taffy/geometry/TaffySize;)Ldev/vfyjxf/taffy/geometry/FloatSize;
 dev/vfyjxf/taffy/util/Resolve

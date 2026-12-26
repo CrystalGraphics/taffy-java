@@ -61,6 +61,8 @@ final class GridItem {
 
     /** Set by the final layout: the baseline's place in the container. */
     float containerBaseline = NaN;
+    /** The same for the last baseline. */
+    float containerLastBaseline = NaN;
 
     GridItem(NodeId node, TaffyStyle style, int order, AlignItems parentAlign, AlignItems parentJustify, boolean opposite) {
         this.node = node;
@@ -70,7 +72,9 @@ final class GridItem {
         this.alignSafe = align.isSafe();
         this.justifySafe = justify.isSafe();
         this.alignSelf = align.resolved(false);
-        this.justifySelf = justify.resolved(opposite);
+        // Along the inline axis there's no baseline to share, so a last one is the end
+        AlignItems inline = justify.resolved(opposite);
+        this.justifySelf = inline == AlignItems.LAST_BASELINE ? AlignItems.END : inline;
         this.aspectRatio = style.getAspectRatio();
     }
 
@@ -107,7 +111,7 @@ final class GridItem {
     boolean alignsBaseline() {
         TaffyRect<LengthPercentageAuto> margin = style.getMargin();
         TaffyDimension height = style.getSize().height;
-        return alignSelf == AlignItems.BASELINE && !rows.subgrid && !margin.top.isAuto() && !margin.bottom.isAuto()
+        return (alignSelf == AlignItems.BASELINE || alignSelf == AlignItems.LAST_BASELINE) && !rows.subgrid && !margin.top.isAuto() && !margin.bottom.isAuto()
             && !((height.isPercent() || height.isCalc()) && (rows.crossesIntrinsic || rows.crossesFlexible));
     }
 

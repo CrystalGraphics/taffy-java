@@ -44,6 +44,9 @@ public enum AlignItems {
     /** Stretch to fill the container */
     STRETCH,
 
+    /** Line the last baselines up; an end where there's no row to share one. */
+    LAST_BASELINE,
+
     // CrystalGUI: the start or end of the item's own direction, and CSS's `safe` before a position
 
     SELF_START,

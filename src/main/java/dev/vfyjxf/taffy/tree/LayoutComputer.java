@@ -468,7 +468,8 @@ public class LayoutComputer {
                 firstBaselines(node, size.width - contentBoxInsetSize.width, padding.top + border.top),
                 CollapsibleMarginSet.ZERO,
                 CollapsibleMarginSet.ZERO,
-                canCollapseThrough
+                canCollapseThrough,
+                lastBaselines(node, size.width - contentBoxInsetSize.width, padding.top + border.top)
             );
         }
 
@@ -571,8 +572,15 @@ public class LayoutComputer {
             firstBaselines(node, size.width - contentBoxInsetSize.width, padding.top + border.top),
             CollapsibleMarginSet.ZERO,
             CollapsibleMarginSet.ZERO,
-            canCollapseThrough
+            canCollapseThrough,
+            lastBaselines(node, size.width - contentBoxInsetSize.width, padding.top + border.top)
         );
+    }
+
+    private FloatPoint lastBaselines(NodeId node, float contentWidth, float topInset) {
+        MeasureFunc measure = tree.getMeasureFunc(node);
+        float baseline = measure == null ? Float.NaN : measure.lastBaseline(contentWidth);
+        return new FloatPoint(Float.NaN, baseline + topInset);
     }
 
     /** CrystalGUI: a leaf's first baseline, from what measures it. */

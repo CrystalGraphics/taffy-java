@@ -19,8 +19,15 @@ public record LayoutOutput(
     FloatPoint firstBaselines,
     CollapsibleMarginSet topMargin,
     CollapsibleMarginSet bottomMargin,
-    boolean marginsCanCollapseThrough
+    boolean marginsCanCollapseThrough,
+    FloatPoint lastBaselines // CrystalGUI
 ) {
+
+    /** An output whose last baseline is its first. */
+    public LayoutOutput(FloatSize size, FloatSize contentSize, FloatPoint firstBaselines, CollapsibleMarginSet topMargin,
+                        CollapsibleMarginSet bottomMargin, boolean marginsCanCollapseThrough) {
+        this(size, contentSize, firstBaselines, topMargin, bottomMargin, marginsCanCollapseThrough, firstBaselines);
+    }
 
     /**
      * Create a new LayoutOutput

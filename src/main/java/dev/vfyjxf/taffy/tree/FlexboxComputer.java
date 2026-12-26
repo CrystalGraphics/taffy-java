@@ -61,6 +61,7 @@ public class FlexboxComputer {
     private AlignItems alignItems;
     private AlignContent alignContent;
     private AlignContent justifyContent;
+    private float lastBaselineOfContainer;
     private boolean alignContentSafe, justifySafe;
     private float nodeOuterMain, nodeOuterCross, nodeInnerMain, nodeInnerCross;
     private boolean mainIsDefinite, crossIsDefinite;
@@ -100,6 +101,8 @@ public class FlexboxComputer {
         float hypotheticalInnerMain, hypotheticalOuterMain, hypotheticalInnerCross, hypotheticalOuterCross;
         float targetMain, targetCross, outerTargetMain, outerTargetCross;
         float baseline;
+        // CrystalGUI: in performFinalLayout the last baseline's place; before it, how far that is above the margin box's end
+        float last;
         float offsetMain, offsetCross;
 
         float marginMain() {
@@ -258,7 +261,8 @@ public class FlexboxComputer {
         layoutAbsoluteChildren(node, containerSize);
         layoutHiddenChildren(node);
 
-        return LayoutOutput.fromSizesAndBaselines(containerSize, contentSize(node), new FloatPoint(NaN, baseline));
+        return new LayoutOutput(containerSize, contentSize(node), new FloatPoint(NaN, baseline), CollapsibleMarginSet.ZERO,
+            CollapsibleMarginSet.ZERO, false, new FloatPoint(NaN, lastBaselineOfContainer));
     }
 
     // ---------------------------------------------------------------- items
@@ -357,6 +361,11 @@ public class FlexboxComputer {
             : or(crossStart, or(-crossEnd, 0f));
     }
 
+    /** An absolutely positioned box has no row to share a baseline with: its last baseline is the end. */
+    private static AlignItems outOfFlow(AlignItems align) {
+        return align == AlignItems.LAST_BASELINE ? AlignItems.END : align;
+    }
+
     /** Whether an item's own start is the container's end, which is only ever along the inline axis. */
     private boolean opposes(NodeId child, boolean inlineAxis) {
         return inlineAxis && (layoutComputer.resolveDirection(child) == TaffyDirection.RTL) != rtl;
@@ -377,6 +386,10 @@ public class FlexboxComputer {
 
     private boolean inBaselineAlignment(FlexItem item) {
         return item.alignSelf == AlignItems.BASELINE && !item.autoCrossStart && !item.autoCrossEnd;
+    }
+
+    private boolean inLastBaselineAlignment(FlexItem item) {
+        return item.alignSelf == AlignItems.LAST_BASELINE && !item.autoCrossStart && !item.autoCrossEnd;
     }
 
     /** An item's height is definite when it was set, stretched to, or flexed from something definite. */
@@ -579,7 +592,9 @@ public class FlexboxComputer {
             float largest = 0f;
             for (FlexItem item : line.items) {
                 float clampingBasis = isRow ? atLeast(item.basis, item.sizeMain) : item.basis;
-                float basisMin = item.shrink == 0f ? clampingBasis : NaN;
+                // CrystalGUI: at min-content, a basis that was itself measured doesn't hold the item, as in Chrome
+                boolean held = item.shrink == 0f && (item.basisIsDefinite || !availableMain.isMinContent());
+                float basisMin = held ? clampingBasis : NaN;
                 float basisMax = item.grow == 0f ? clampingBasis : NaN;
                 float min = Math.max(or(atLeast(item.minMain, basisMin), or(basisMin, item.resolvedMinMain)), item.resolvedMinMain);
                 float max = or(atMost(item.maxMain, basisMax), or(basisMax, Float.POSITIVE_INFINITY));
@@ -790,11 +805,11 @@ public class FlexboxComputer {
         for (FlexLine line : lines) {
             int participants = 0;
             for (FlexItem item : line.items) {
-                if (inBaselineAlignment(item)) participants++;
+                if (inBaselineAlignment(item) || inLastBaselineAlignment(item)) participants++;
             }
             if (participants <= 1) continue;
             for (FlexItem item : line.items) {
-                if (!inBaselineAlignment(item)) continue;
+                if (!inBaselineAlignment(item) && !inLastBaselineAlignment(item)) continue;
                 AvailableSpace heightSpace = isNaN(knownHeight) ? availableCross : AvailableSpace.definite(knownHeight);
                 TaffySize<AvailableSpace> space = new TaffySize<>(
                     AvailableSpace.definite(Math.max(0f, containerMain - item.marginMain())),
@@ -805,16 +820,26 @@ public class FlexboxComputer {
                     RunMode.PERFORM_LAYOUT, SizingMode.CONTENT_SIZE, RequestedAxis.BOTH,
                     size(item.targetMain, item.hypotheticalInnerCross), size(nodeInnerMain, nodeInnerCross), space,
                     TaffyLine.FALSE, itemHeightIsDefinite(item)));
-                item.baseline = firstBaseline(output, item.overflow) + item.marginCrossStart;
+                if (inBaselineAlignment(item)) {
+                    item.baseline = firstBaseline(output, item.overflow) + item.marginCrossStart;
+                } else {
+                    item.last = output.size().height - lastBaseline(output, item.overflow) + item.marginCrossEnd;
+                }
             }
         }
     }
 
     /** An item's first baseline, its bottom where it has none. A scroll container's stays inside its box. */
     private static float firstBaseline(LayoutOutput output, TaffyPoint<Overflow> overflow) {
-        float height = output.size().height;
-        float baseline = output.firstBaselines() != null ? output.firstBaselines().y : NaN;
-        baseline = or(baseline, height);
+        return baselineIn(output.firstBaselines(), output.size().height, overflow);
+    }
+
+    private static float lastBaseline(LayoutOutput output, TaffyPoint<Overflow> overflow) {
+        return baselineIn(output.lastBaselines(), output.size().height, overflow);
+    }
+
+    private static float baselineIn(FloatPoint baselines, float height, TaffyPoint<Overflow> overflow) {
+        float baseline = or(baselines != null ? baselines.y : NaN, height);
         return overflow.y.isScrollContainer() ? Math.max(0f, Math.min(baseline, height)) : baseline;
     }
 
@@ -830,9 +855,15 @@ public class FlexboxComputer {
                 maxBaseline = Math.max(maxBaseline, item.baseline);
             }
             float cross = 0f;
+            float maxLast = 0f;
+            for (FlexItem item : line.items) {
+                if (inLastBaselineAlignment(item)) maxLast = Math.max(maxLast, item.last);
+            }
             for (FlexItem item : line.items) {
                 cross = Math.max(cross, inBaselineAlignment(item)
                     ? maxBaseline - item.baseline + item.hypotheticalOuterCross
+                    : inLastBaselineAlignment(item)
+                    ? maxLast - item.last + item.hypotheticalOuterCross
                     : item.hypotheticalOuterCross);
             }
             line.crossSize = cross;
@@ -908,8 +939,9 @@ public class FlexboxComputer {
     /** Auto margins across the line, and {@code align-self} for the items without them. */
     private void resolveCrossAlignment(List<FlexLine> lines) {
         for (FlexLine line : lines) {
-            float maxBaseline = 0f, maxBelowBaseline = 0f;
+            float maxBaseline = 0f, maxBelowBaseline = 0f, maxLast = 0f;
             for (FlexItem item : line.items) {
+                if (inLastBaselineAlignment(item)) maxLast = Math.max(maxLast, item.last);
                 maxBaseline = Math.max(maxBaseline, item.baseline);
                 if (inBaselineAlignment(item)) {
                     maxBelowBaseline = Math.max(maxBelowBaseline, item.outerTargetCross - item.baseline);
@@ -925,13 +957,13 @@ public class FlexboxComputer {
                 } else if (item.autoCrossEnd) {
                     item.marginCrossEnd = free;
                 } else {
-                    item.offsetCross = crossOffset(item, free, maxBaseline, maxBelowBaseline);
+                    item.offsetCross = crossOffset(item, free, maxBaseline, maxBelowBaseline, maxLast);
                 }
             }
         }
     }
 
-    private float crossOffset(FlexItem item, float free, float maxBaseline, float maxBelowBaseline) {
+    private float crossOffset(FlexItem item, float free, float maxBaseline, float maxBelowBaseline, float maxLast) {
         boolean reversed = !isRow && rtl;
         // CrystalGUI: a safe alignment that would overflow is the start
         return switch (item.alignSafe && free < 0f ? AlignItems.START : item.alignSelf) {
@@ -946,6 +978,8 @@ public class FlexboxComputer {
                     ? free + item.outerTargetCross - maxBelowBaseline - item.baseline
                     : maxBaseline - item.baseline;
             }
+            // the line's far edge, less what the deepest of the group needs under its baseline
+            case LAST_BASELINE -> !isRow ? (reversed ? 0f : free) : free - (maxLast - item.last);
             default -> isWrapReverse ^ reversed ? free : 0f;
         };
     }
@@ -1011,6 +1045,7 @@ public class FlexboxComputer {
                     ? crossCursor + item.offsetCross + lineOffset + item.marginCrossStart
                     : mainCursor + item.offsetMain + item.marginMainStart;
                 item.baseline = baselineFrom + firstBaseline(output, item.overflow);
+                item.last = baselineFrom + lastBaseline(output, item.overflow);
 
                 float scrollbar = item.style.getScrollbarWidth();
                 FloatRect margin = isRow
@@ -1033,6 +1068,7 @@ public class FlexboxComputer {
             if (!rtlColumn) crossCursor += line.offsetCross + line.crossSize;
         }
 
+        lastBaselineOfContainer = lastOf(lines);
         if (lines.isEmpty()) return NaN;
         FlexLine first = lines.get(isWrapReverse ? lines.size() - 1 : 0);
         if (first.items.isEmpty()) return NaN;
@@ -1041,6 +1077,18 @@ public class FlexboxComputer {
             if (inBaselineAlignment(item)) return item.baseline;
         }
         return first.items.get(0).baseline;
+    }
+
+    /** The last line's: an item sharing its last baseline there, or else the line's last item. */
+    private float lastOf(List<FlexLine> lines) {
+        if (lines.isEmpty()) return NaN;
+        List<FlexItem> items = lines.get(isWrapReverse ? 0 : lines.size() - 1).items;
+        if (items.isEmpty()) return NaN;
+        if (!isRow) return items.get(isReverse ? 0 : items.size() - 1).last;
+        for (FlexItem item : items) {
+            if (inLastBaselineAlignment(item)) return item.last;
+        }
+        return items.get(items.size() - 1).last;
     }
 
     private void layoutHiddenChildren(NodeId node) {
@@ -1256,8 +1304,8 @@ public class FlexboxComputer {
         AlignItems alignSelf = or(style.getAlignSelf(), null);
         x.safe = justifySelf != null && justifySelf.isSafe();
         y.safe = alignSelf != null && alignSelf.isSafe();
-        x.alignment = justifySelf == null ? null : justifySelf.resolved(opposes(child, true));
-        y.alignment = alignSelf == null ? null : alignSelf.resolved(false);
+        x.alignment = justifySelf == null ? null : outOfFlow(justifySelf.resolved(opposes(child, true)));
+        y.alignment = alignSelf == null ? null : outOfFlow(alignSelf.resolved(false));
         x.inline = true;
         x.reversed = rtl;
         TaffyPoint<Overflow> containerOverflow = tree.getStyle(node).getOverflow();
@@ -1266,7 +1314,7 @@ public class FlexboxComputer {
         (isRow ? x : y).staticEdge = mainStaticEdge();
         AlignItems staticAlign = or(style.getAlignSelf(), alignItems);
         Axis cross = isRow ? y : x;
-        cross.staticEdge = crossStaticEdge(staticAlign.resolved(opposes(child, !isRow)));
+        cross.staticEdge = crossStaticEdge(outOfFlow(staticAlign.resolved(opposes(child, !isRow))));
         if (staticAlign.isSafe()) cross.safeEdge = crossStaticEdge(AlignItems.START);
         x.resolveImcb();
         y.resolveImcb();

@@ -30,6 +30,11 @@ public interface MeasureFunc {
         return Float.NaN;
     }
 
+    /** CrystalGUI: the last line's baseline, measured as {@link #firstBaseline} is. */
+    default float lastBaseline(float contentWidth) {
+        return firstBaseline(contentWidth);
+    }
+
     /**
      * CrystalGUI: whether the node keeps its measured size with children in it, as CSS's replaced elements do. Its
      * children are laid out in that size and never change it.

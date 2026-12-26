@@ -28,6 +28,7 @@ public enum AlignSelf {
             case CENTER -> CENTER;
             case BASELINE -> BASELINE;
             case STRETCH -> STRETCH;
+            case LAST_BASELINE -> BASELINE;
             default -> STRETCH; // AUTO, handled above
         };
     }

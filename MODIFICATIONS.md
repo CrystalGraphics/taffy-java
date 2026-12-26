@@ -301,6 +301,15 @@ Where it differs from Rust Taffy, to match Chrome:
 the `self` pair into `start` or `end`. Flex and grid act on both. A `switch` over either enum needs `keyword()` or a
 `default`.
 
+### Last baselines
+
+`AlignItems.LAST_BASELINE`, `LayoutOutput.lastBaselines` and `MeasureFunc.lastBaseline`. Flex and grid line items up on
+their last baselines and report their own; block containers report neither baseline. Along the inline axis, and for an
+absolutely positioned box, `LAST_BASELINE` is `END`.
+
+At min-content, a flex item that doesn't shrink is held at its basis only where the basis is definite, as in Chrome:
+upstream holds it at a measured one too, which made a grid item as wide as its content's max-content.
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:

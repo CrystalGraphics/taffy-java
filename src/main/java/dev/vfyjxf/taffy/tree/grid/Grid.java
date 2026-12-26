@@ -21,6 +21,7 @@ import dev.vfyjxf.taffy.style.TaffyDirection;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import dev.vfyjxf.taffy.style.TaffyStyle;
+import dev.vfyjxf.taffy.tree.CollapsibleMarginSet;
 import dev.vfyjxf.taffy.tree.Layout;
 import dev.vfyjxf.taffy.tree.LayoutComputer;
 import dev.vfyjxf.taffy.tree.LayoutInput;
@@ -367,7 +368,10 @@ public final class Grid {
         }
     }
 
-    /** Works out how far each item with {@code align-self: baseline} moves down to its row's baseline. */
+    /**
+     * Works out how far each item sharing a baseline moves to its row's: down from the top of the row it starts in for
+     * {@code baseline}, up from the bottom of the row it ends in for {@code last baseline}.
+     */
     private void alignBaselines() {
         if (rows.placed) {
             for (GridItem item : items) item.setBaselineShim(inheritedShims.getOrDefault(item.node.getId(), 0f));
@@ -377,7 +381,9 @@ public final class Grid {
         for (GridItem item : sharing(VERTICAL)) {
             if (!item.alignsBaseline()) continue;
             if (byRow == null) byRow = new HashMap<>();
-            byRow.computeIfAbsent(item.span(VERTICAL).from, row -> new ArrayList<>()).add(item);
+            // one group a row for each side, a last baseline's keyed below zero
+            int key = item.alignSelf == AlignItems.LAST_BASELINE ? -item.span(VERTICAL).to : item.span(VERTICAL).from;
+            byRow.computeIfAbsent(key, row -> new ArrayList<>()).add(item);
         }
         if (byRow == null) return;
         if (anySubgrids) shims = new HashMap<>();
@@ -392,9 +398,15 @@ public final class Grid {
                 LayoutOutput output = layout.performChildLayout(item.node, item.known(area), area,
                     new TaffySize<>(AvailableSpace.definite(room), AvailableSpace.minContent()), SizingMode.INHERENT_SIZE,
                     NO_COLLAPSE);
-                float baseline = output.firstBaselines().y;
-                baselines[i] = item.span(VERTICAL).extraStart + Resolve.resolveLpaOrZero(item.style.getMargin().top, area.width)
-                    + (Float.isNaN(baseline) ? output.size().height : baseline);
+                boolean last = item.alignSelf == AlignItems.LAST_BASELINE;
+                float baseline = last ? output.lastBaselines().y : output.firstBaselines().y;
+                if (Float.isNaN(baseline)) baseline = output.size().height;
+                // from the row's edge the group hangs from
+                baselines[i] = last
+                    ? item.span(VERTICAL).extraEnd + Resolve.resolveLpaOrZero(item.style.getMargin().bottom, area.width)
+                        + output.size().height - baseline
+                    : item.span(VERTICAL).extraStart + Resolve.resolveLpaOrZero(item.style.getMargin().top, area.width)
+                        + baseline;
                 lowest = Math.max(lowest, baselines[i]);
             }
             for (int i = 0; i < baselines.length && baselines.length > 1; i++) {
@@ -457,7 +469,8 @@ public final class Grid {
         for (GridItem item : items) place(item);
         placeRest(size);
         if (tree.watchingGridTracks(node)) tree.setGridTracks(node, trackLines());
-        return LayoutOutput.fromSizesAndBaselines(size, contentSize(), new FloatPoint(NaN, baseline()));
+        return new LayoutOutput(size, contentSize(), new FloatPoint(NaN, baseline()), CollapsibleMarginSet.ZERO,
+            CollapsibleMarginSet.ZERO, false, new FloatPoint(NaN, lastBaseline()));
     }
 
     private FloatSize content(FloatSize size) {
@@ -640,6 +653,8 @@ public final class Grid {
             item.baselineShim, absolute, false);
         float baseline = output.firstBaselines().y;
         item.containerBaseline = y + (Float.isNaN(baseline) ? height : baseline);
+        float last = output.lastBaselines().y;
+        item.containerLastBaseline = y + (Float.isNaN(last) ? height : last);
         if (style.getPosition() == TaffyPosition.RELATIVE) {
             boolean fromRight = Float.isNaN(inset.left) || rightToLeft && !Float.isNaN(inset.right);
             x += !fromRight ? inset.left : Float.isNaN(inset.right) ? 0f : -inset.right;
@@ -676,6 +691,8 @@ public final class Grid {
         }
         float start = autoMargin(marginStart, marginEnd, area - size - shim) + shim;
         float end = autoMargin(marginEnd, marginStart, area - size - shim);
+        // a last baseline's shim is under the box
+        if (alignment == AlignItems.LAST_BASELINE) return area - size - end - shim;
         boolean atEnd = switch (alignment) {
             case END, FLEX_END -> !reversed;
             default -> reversed;
@@ -738,6 +755,20 @@ public final class Grid {
             }
         }
         return best == null ? NaN : best.containerBaseline;
+    }
+
+    /** The baseline of the last row with an item in it, from one that shares it where one does. */
+    private float lastBaseline() {
+        GridItem best = null;
+        for (GridItem item : items) {
+            boolean shares = item.alignSelf == AlignItems.LAST_BASELINE;
+            if (best == null || item.span(VERTICAL).end > best.span(VERTICAL).end
+                || item.span(VERTICAL).end == best.span(VERTICAL).end
+                && (shares || best.alignSelf != AlignItems.LAST_BASELINE)) {
+                best = item;
+            }
+        }
+        return best == null ? NaN : best.containerLastBaseline;
     }
 
     private FloatSize contentSize() {
