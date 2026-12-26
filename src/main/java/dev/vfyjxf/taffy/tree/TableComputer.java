@@ -1,5 +1,6 @@
 package dev.vfyjxf.taffy.tree;
 
+import dev.vfyjxf.taffy.style.TaffyDirection;
 import java.util.Objects;
 import dev.vfyjxf.taffy.style.LengthPercentage;
 import dev.vfyjxf.taffy.geometry.TaffyRect;
@@ -166,6 +167,11 @@ final class TableComputer {
 
         float gridInner = Math.max(0f, width - edgeX);
         float rowWidth = Math.max(0f, gridInner - 2 * spacingX);
+        // Right to left, the first column is the rightmost
+        TaffyDirection direction = layout.resolveDirection(node);
+        if (direction != null && direction.isRtl()) {
+            for (int i = 0; i < sizes.length; i++) offsets[i] = rowWidth - offsets[i] - sizes[i];
+        }
 
         float captionsHeight = 0f;
         float[] captionHeights = new float[grid.captions.size()];
@@ -886,7 +892,12 @@ final class TableComputer {
             int span = Math.max(1, inner.size());
             float x = column < offsets.length ? offsets[column] : 0f;
             int end = Math.min(column + span, sizes.length) - 1;
-            float spanned = column < sizes.length ? offsets[end] + sizes[end] - x : 0f;
+            float right = x;
+            for (int at = column; at <= end; at++) {
+                x = Math.min(x, offsets[at]);
+                right = Math.max(right, offsets[at] + sizes[at]);
+            }
+            float spanned = right - x;
             set(node, order++, left + x, rowsTop, FloatSize.of(spanned, columnsHeight));
             for (int i = 0; i < inner.size(); i++) {
                 int at = column + i;
