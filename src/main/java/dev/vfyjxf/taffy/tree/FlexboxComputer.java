@@ -483,7 +483,8 @@ public class FlexboxComputer {
 
     private List<FlexLine> collectLines(List<FlexItem> items, AvailableSpace availableMain) {
         List<FlexLine> lines = new ArrayList<>(1);
-        if (!isWrap || !mainIsDefinite) {
+        // CrystalGUI: a max size still wraps a column whose own height is indefinite, as Chrome does
+        if (!isWrap || (!mainIsDefinite && isNaN(maxMain))) {
             lines.add(new FlexLine(items));
             return lines;
         }

@@ -272,6 +272,23 @@ Outside the grid:
 `com.crystalgui.ui.box.BrowserLayoutTest` (Taffy's grid tests and the Web Platform Tests for subgrid, against Chrome's
 own boxes), `SubgridTest` and `GridPlacementTest` (`:core:headlessTest`).
 
+## 6. Flexbox layout, replaced (2026-12-26)
+
+`tree/FlexboxComputer` is a port of Rust Taffy's `src/compute/flexbox.rs` and, for absolutely positioned children,
+`src/compute/oof.rs`, at the grid's commit (section 5). Sections 1, 2, 3, the flexbox bullets of 4 and the reversed
+lines below describe what it has to keep doing; the upstream methods they name are gone.
+
+`LayoutInput.heightIsDefinite`, with `LayoutCache` keying on it: a height that comes from a parent's content resolves
+no percentages inside.
+
+Where it differs from Rust Taffy, to match Chrome:
+
+- A column whose height is indefinite still wraps against its `max-height`.
+- A column item's width keyword is its width before its height is measured.
+- A container's content size is not the sum of its flex bases, which read a basis of 0 as no width.
+
+`BrowserLayoutTest` lists the flexbox pages that still differ.
+
 ## Known, not done: fastutil
 
 Two behaviours are silent when wrong, and both are pinned by `CollectionsTest`:
