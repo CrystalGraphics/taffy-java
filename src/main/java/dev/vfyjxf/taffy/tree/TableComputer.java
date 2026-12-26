@@ -75,10 +75,12 @@ final class TableComputer {
         }
     }
 
+    private record Positioned(NodeId child, NodeId owner) {}
+
     private static final class Grid {
         final List<NodeId> captions = new ArrayList<>();
         final List<NodeId> columnNodes = new ArrayList<>();
-        final List<NodeId> outOfFlow = new ArrayList<>();
+        final List<Positioned> outOfFlow = new ArrayList<>();
         final List<NodeId> hidden = new ArrayList<>();
         final List<Section> sections = new ArrayList<>();
     }
@@ -214,7 +216,7 @@ final class TableComputer {
         FloatSize size = FloatSize.of(width, gridHeight + captionsHeight);
 
         if (inputs.runMode() == RunMode.PERFORM_LAYOUT) {
-            place(grid, width, size, border, padding, spacingX, spacingY, rowWidth, sizes, offsets, captionHeights, gridHeight);
+            place(node, grid, width, size, border, padding, spacingX, spacingY, rowWidth, sizes, offsets, captionHeights, gridHeight);
         }
         return new LayoutOutput(size, size.copy(), new FloatPoint(Float.NaN, Float.NaN), CollapsibleMarginSet.ZERO,
                 CollapsibleMarginSet.ZERO, false);
@@ -235,7 +237,7 @@ final class TableComputer {
                 continue;
             }
             if (style.getPosition() == TaffyPosition.ABSOLUTE) {
-                grid.outOfFlow.add(child);
+                grid.outOfFlow.add(new Positioned(child, table));
                 continue;
             }
             TableStyle.Part part = style.table == null ? null : style.table.part();
@@ -249,7 +251,7 @@ final class TableComputer {
             }
             if (part == TableStyle.Part.HEADER_GROUP || part == TableStyle.Part.ROW_GROUP
                     || part == TableStyle.Part.FOOTER_GROUP) {
-                Section section = section(child);
+                Section section = section(grid, child);
                 if (part == TableStyle.Part.HEADER_GROUP && header == null) header = section;
                 else if (part == TableStyle.Part.FOOTER_GROUP && footer == null) footer = section;
                 else bodies.add(section);
@@ -264,7 +266,7 @@ final class TableComputer {
                 bodies.add(loose);
             }
             if (part == TableStyle.Part.ROW) {
-                loose.rows.add(row(child));
+                loose.rows.add(row(grid, child));
                 looseRow = null;
                 looseCell = null;
                 continue;
@@ -290,7 +292,7 @@ final class TableComputer {
         return grid;
     }
 
-    private Section section(NodeId node) {
+    private Section section(Grid grid, NodeId node) {
         Section section = new Section();
         section.node = node;
         TaffyStyle style = tree.getStyle(node);
@@ -301,9 +303,13 @@ final class TableComputer {
         Row loose = null;
         for (NodeId child : tree.getChildren(node)) {
             if (tree.getStyle(child).getDisplay() == TaffyDisplay.NONE) continue;
+            if (tree.getStyle(child).getPosition() == TaffyPosition.ABSOLUTE) {
+                grid.outOfFlow.add(new Positioned(child, node));
+                continue;
+            }
             TableStyle of = tree.getStyle(child).table;
             if (of != null && of.part() == TableStyle.Part.ROW) {
-                section.rows.add(row(child));
+                section.rows.add(row(grid, child));
                 loose = null;
                 continue;
             }
@@ -316,12 +322,16 @@ final class TableComputer {
         return section;
     }
 
-    private Row row(NodeId node) {
+    private Row row(Grid grid, NodeId node) {
         Row row = new Row();
         row.node = node;
         Cell loose = null;
         for (NodeId child : tree.getChildren(node)) {
             if (tree.getStyle(child).getDisplay() == TaffyDisplay.NONE) continue;
+            if (tree.getStyle(child).getPosition() == TaffyPosition.ABSOLUTE) {
+                grid.outOfFlow.add(new Positioned(child, node));
+                continue;
+            }
             TableStyle of = tree.getStyle(child).table;
             if (of != null && of.part() == TableStyle.Part.CELL) {
                 row.cells.add(cell(child));
@@ -851,7 +861,7 @@ final class TableComputer {
 
     // ---------------------------------------------------------------- placing
 
-    private void place(Grid grid, float width, FloatSize size, FloatRect border, FloatRect padding, float spacingX,
+    private void place(NodeId table, Grid grid, float width, FloatSize size, FloatRect border, FloatRect padding, float spacingX,
                        float spacingY, float rowWidth, float[] sizes, float[] offsets, float[] captionHeights,
                        float gridHeight) {
         int order = 0;
@@ -915,8 +925,11 @@ final class TableComputer {
             NodeId caption = grid.captions.get(i);
             if (tree.getStyle(caption).table.captionBottom()) bottom = placeCaption(caption, order++, bottom, width, captionHeights[i]);
         }
-        for (NodeId child : grid.outOfFlow) {
-            put(child, order++, border.left, border.top, FloatSize.of(Float.NaN, Float.NaN), size);
+        // An absolute box in the table, a row group or a row is laid out against it
+        for (Positioned positioned : grid.outOfFlow) {
+            boolean own = positioned.owner().equals(table);
+            new BlockComputer(layout).placeAbsolute(List.of(positioned.child()),
+                    own ? size : tree.getUnroundedLayout(positioned.owner()).size(), own ? border : FloatRect.zero());
         }
         for (NodeId child : grid.hidden) layout.computeHiddenLayout(child);
     }

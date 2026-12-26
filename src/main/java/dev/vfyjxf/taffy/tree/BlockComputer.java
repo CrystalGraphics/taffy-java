@@ -320,10 +320,26 @@ public class BlockComputer {
 
     private List<BlockItem> generateItemList(NodeId node, FloatSize nodeInnerSize, boolean isRtl) {
         TaffyTree tree = layoutComputer.getTree();
+        return generateItemList(tree.getChildren(node), nodeInnerSize, isRtl);
+    }
+
+    /**
+     * CrystalGUI: places the absolute children of a box that another algorithm laid out, as a table's row, within
+     * {@code area} less {@code inset}. One with no insets goes to the area's corner.
+     */
+    void placeAbsolute(List<NodeId> children, FloatSize area, FloatRect inset) {
+        List<BlockItem> items = generateItemList(children,
+                new FloatSize(area.width - inset.left - inset.right, area.height - inset.top - inset.bottom), false);
+        for (BlockItem item : items) item.staticPosition = new FloatPoint(inset.left, inset.top);
+        performAbsoluteLayoutOnChildren(items, area, inset);
+    }
+
+    private List<BlockItem> generateItemList(List<NodeId> children, FloatSize nodeInnerSize, boolean isRtl) {
+        TaffyTree tree = layoutComputer.getTree();
         List<BlockItem> items = new ArrayList<>();
 
         int order = 0;
-        for (NodeId childId : tree.getChildren(node)) {
+        for (NodeId childId : children) {
             TaffyStyle childStyle = tree.getStyle(childId);
             if (childStyle.getBoxGenerationMode() == BoxGenerationMode.NONE) {
                 order++;

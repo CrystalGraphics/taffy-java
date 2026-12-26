@@ -432,3 +432,6 @@ node's part, `tree/TableComputer` lays out a table and everything in it, and `La
 from Chromium's `layout/table/` (BSD-3-Clause). It does not span columns or rows. Under
 `border-collapse: collapse` each grid line takes the widest border on it and a cell is laid out with half of each
 (`TaffyStyle.collapsedBorder`); only widths are resolved, not which style wins, so painting still draws each box's own.
+
+- An absolute box in a table, a row group or a row (a positioned one holds it) is laid out against that box, by
+  `BlockComputer.placeAbsolute`.
