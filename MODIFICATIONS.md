@@ -378,3 +378,11 @@ with `FloatContext` (`src/compute/float.rs`) and `BlockContext`. New style field
 
 Not ported: `justify-self` on a block's children, block baselines, hoisting of out-of-flow boxes, and `find_content_slot`
 (line boxes beside floats).
+
+## A wrapping column's intrinsic width
+
+A wrapping column asked for its min-content or max-content width wraps at its own definite height, as Chrome does, so
+it is as wide as its lines. Rust Taffy measures it as one line.
+
+A column item with an `aspect-ratio`, no basis and no width yet takes its base height from its content's width through
+the ratio.

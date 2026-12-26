@@ -154,6 +154,12 @@ public class FlexboxComputer {
             styleHeight = clamp(sized.height, min.height, max.height);
         }
 
+        // CrystalGUI: a wrapping column asked how wide its content is still wraps at its own height, as in Chrome
+        if (inputs.sizingMode() == SizingMode.CONTENT_SIZE && style.getFlexWrap().isMultiLine() && !style.getFlexDirection().isRow()) {
+            FloatSize sized = borderBox(Resolve.maybeResolveSize(style.getSize(), parent), aspectRatio, adjustment);
+            styleHeight = clamp(sized.height, min.height, max.height);
+        }
+
         // A max at or below the min decides the size; padding and border are its floor
         float width = or(known.width, atLeast(or(max.width <= min.width ? min.width : NaN, styleWidth), pbWidth));
         float height = or(known.height, atLeast(or(max.height <= min.height ? min.height : NaN, styleHeight), pbHeight));
@@ -514,6 +520,12 @@ public class FlexboxComputer {
 
         AvailableSpace mainSpace = keywordSpace != null ? keywordSpace
             : availableMain.isMinContent() ? AvailableSpace.minContent() : AvailableSpace.maxContent();
+        // CrystalGUI: a column item with a ratio and no width yet is its content's width through the ratio, as in Chrome
+        if (!isRow && !isNaN(item.aspectRatio) && isNaN(knownCross)) {
+            float width = layoutComputer.measureChildSize(item.node, knownSize, childParent, size(mainSpace, itemCrossSpace),
+                SizingMode.CONTENT_SIZE, TaffyLine.FALSE).width;
+            return transfer(width, item.aspectRatio, true);
+        }
         return measureMain(item, knownSize, childParent, size(mainSpace, itemCrossSpace));
     }
 
