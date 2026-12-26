@@ -34,6 +34,9 @@ public final class TaffyStyle {
      */
     public boolean itemIsTable = false;
 
+    /** CrystalGUI: this node's part in a table, in the web layout; null outside one. */
+    public TableStyle table;
+
     /**
      * Is it a replaced element like an image or form field?
      */
@@ -461,6 +464,7 @@ public final class TaffyStyle {
         TaffyStyle copy = new TaffyStyle();
         copy.display = this.display;
         copy.itemIsTable = this.itemIsTable;
+        copy.table = this.table;
         copy.itemIsReplaced = this.itemIsReplaced;
         copy.floating = this.floating;
         copy.clear = this.clear;

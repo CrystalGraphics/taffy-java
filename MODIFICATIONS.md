@@ -423,3 +423,11 @@ There too, a cross min or max that changes a measured item's natural size carrie
 
 `AlignContent` has `LEFT`, `RIGHT` and their `SAFE_` forms. Flexbox and grid turn them into start or end by their axis
 and direction (`AlignContent.physical`), and into start on an axis that doesn't run across.
+
+## Tables
+
+CSS table layout, which upstream Taffy has none of, in the web layout only: `TaffyStyle.table` (a `TableStyle`) says a
+node's part, `tree/TableComputer` lays out a table and everything in it, and `LayoutComputer` sends a table there.
+`BlockComputer` shrinks a table part that no table computes, and does not stretch a replaced item. The computer is ported
+from Chromium's `layout/table/` (BSD-3-Clause). It does not span columns or rows, and the collapsed border model is
+only the lack of spacing and padding.

@@ -6,6 +6,7 @@ import dev.vfyjxf.taffy.geometry.FloatSize;
 import dev.vfyjxf.taffy.geometry.TaffyLine;
 import dev.vfyjxf.taffy.geometry.TaffyPoint;
 import dev.vfyjxf.taffy.geometry.TaffySize;
+import dev.vfyjxf.taffy.style.TableStyle;
 import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.BoxSizing;
 import dev.vfyjxf.taffy.style.TaffyDimension;
@@ -294,6 +295,12 @@ public class LayoutComputer {
             return computeHiddenLayout(node);
         }
 
+        // CrystalGUI: a table lays out its own parts, and an empty one is still a table
+        if (style.webLayout && style.table != null && style.table.part() == TableStyle.Part.TABLE
+                && style.getDisplay() != TaffyDisplay.NONE) {
+            return new TableComputer(this).compute(node, inputs, style);
+        }
+
         if (childCount == 0) {
             // Leaf node - use measure function
             return computeLeafLayout(node, inputs, style);
@@ -306,6 +313,10 @@ public class LayoutComputer {
             return own;
         }
         return computeContainerLayout(node, inputs, style, context);
+    }
+
+    TaffyTree tree() {
+        return tree;
     }
 
     private LayoutOutput computeContainerLayout(NodeId node, LayoutInput inputs, TaffyStyle style, BlockContext context) {

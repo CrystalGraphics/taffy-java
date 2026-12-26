@@ -367,7 +367,8 @@ public class BlockComputer {
             item.computedSize = new FloatSize(0f, 0f);
             item.staticPosition = new FloatPoint(0f, 0f);
             item.canBeCollapsedThrough = false;
-            item.isTable = childStyle.getItemIsTable();
+            // CrystalGUI: a table's part with no table round it shrinks to fit, as the table CSS wraps it in would
+            item.isTable = childStyle.getItemIsTable() || childStyle.table != null;
             item.style = childStyle;
             item.floating = item.position == TaffyPosition.ABSOLUTE ? TaffyFloat.NONE : childStyle.getFloating().physical(isRtl);
             item.clear = childStyle.getClear().physical(isRtl);
@@ -421,6 +422,8 @@ public class BlockComputer {
     private FloatSize inFlowSize(BlockItem item, float stretchWidth, float innerHeight, FloatRect margin) {
         // A table resolves its own size
         if (item.isTable) return new FloatSize(NaN, NaN);
+        // CrystalGUI: a replaced element sizes itself, as a table does
+        if (Float.isNaN(item.size.width) && item.style.getItemIsReplaced()) return replacedSize(item, stretchWidth);
         float width = Float.isNaN(item.size.width) ? stretchWidth : item.size.width;
         width = TaffyMath.clamp(width, item.minSize.width, item.maxSize.width);
         float height = item.size.height;
@@ -428,6 +431,17 @@ public class BlockComputer {
             height = innerHeight - (topAdjoins ? 0f : margin.top) - (bottomAdjoins ? 0f : margin.bottom);
         }
         return maybeClamp(new FloatSize(width, height), item.minSize, item.maxSize);
+    }
+
+    /** A replaced element with no width: the side its min or max holds, which the other follows by its own ratio. */
+    private FloatSize replacedSize(BlockItem item, float stretchWidth) {
+        if (!Float.isNaN(item.size.height)) return new FloatSize(NaN, TaffyMath.clamp(item.size.height, item.minSize.height, item.maxSize.height));
+        FloatSize natural = layoutComputer.measureChildSize(item.nodeId, new FloatSize(NaN, NaN), new FloatSize(stretchWidth, NaN),
+            new TaffySize<>(AvailableSpace.maxContent(), AvailableSpace.maxContent()), SizingMode.CONTENT_SIZE, TaffyLine.FALSE);
+        float height = TaffyMath.clamp(natural.height, item.minSize.height, item.maxSize.height);
+        if (height != natural.height) return new FloatSize(NaN, height);
+        float width = TaffyMath.clamp(natural.width, item.minSize.width, item.maxSize.width);
+        return new FloatSize(width != natural.width ? width : NaN, NaN);
     }
 
     private LayoutOutput layOutItem(BlockItem item, FloatSize known, FloatSize parentSize, float stretchWidth,
