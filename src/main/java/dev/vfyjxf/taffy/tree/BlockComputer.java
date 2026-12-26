@@ -280,11 +280,12 @@ public class BlockComputer {
         TaffyPoint<Overflow> overflow = style.getOverflow();
         AlignContent align = style.getAlignContent();
         return style.isFlowRoot() || overflow.x.isScrollContainer() || overflow.y.isScrollContainer()
-            || align.keyword() == AlignContent.CENTER || align.keyword() == AlignContent.END
-            || align.keyword() == AlignContent.FLEX_END;
+            || align != null && (align.keyword() == AlignContent.CENTER || align.keyword() == AlignContent.END
+            || align.keyword() == AlignContent.FLEX_END);
     }
 
     private static float alignContentOffset(AlignContent align, float free) {
+        if (align == null) return 0f;
         if (align.keyword() == AlignContent.CENTER) return free / 2f;
         if (align.keyword() == AlignContent.END || align.keyword() == AlignContent.FLEX_END) return free;
         return 0f;
