@@ -410,3 +410,6 @@ default:
 
 In both, a flex container's padding and border are a floor for a size its parent hands down, and a percentage width in a
 single-line column of unknown width resolves against the width the content and `min-width` give it.
+
+In the web layout, a row item that measures itself takes its base size without a stretch that is not definite, so a
+picture's base is its natural width. Its automatic minimum still sees the stretched height.

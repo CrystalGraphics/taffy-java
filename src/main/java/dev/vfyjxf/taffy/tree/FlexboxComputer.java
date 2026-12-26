@@ -456,9 +456,15 @@ public class FlexboxComputer {
                 knownCross = itemCrossSpace.isDefinite() ? itemCrossSpace.getValue() : NaN;
                 crossSizeIsDefinite = !isWrap && hasDefiniteCross && !isNaN(nodeInnerCross);
             }
+            // CrystalGUI: a stretch that isn't definite doesn't size a picture along the other axis, as in Chrome
             FloatSize knownSize = size(NaN, knownCross);
+            // CrystalGUI: a stretch that isn't definite sizes a picture's minimum but not its base, as in Chrome. Only in a
+            // row: text reads no height, where a column's width is what it wraps at
+            boolean natural = web && isRow && !crossSizeIsDefinite && isNaN(item.sizeCross)
+                    && tree.getMeasureFunc(item.node) != null && tree.childCount(item.node) == 0;
 
-            item.basis = flexBasis(item, knownSize, knownCross, crossSizeIsDefinite, childParent, availableMain, itemCrossSpace);
+            item.basis = flexBasis(item, natural ? size(NaN, NaN) : knownSize, natural ? NaN : knownCross, crossSizeIsDefinite,
+                    childParent, availableMain, itemCrossSpace);
             item.basis = Math.max(item.basis, item.pbMain);
             item.innerBasis = item.basis - item.pbMain;
 
