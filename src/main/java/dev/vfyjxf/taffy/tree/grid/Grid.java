@@ -319,7 +319,8 @@ public final class Grid {
 
     private AlignContent alignment(AbsoluteAxis axis) {
         AlignContent alignment = axis == HORIZONTAL ? style.justifyContent : style.alignContent;
-        return alignment == null || alignment == AlignContent.AUTO ? AlignContent.STRETCH : alignment.keyword();
+        return alignment == null || alignment == AlignContent.AUTO ? AlignContent.STRETCH
+            : alignment.physical(axis == HORIZONTAL, rightToLeft).keyword();
     }
 
     private boolean safe(AbsoluteAxis axis) {

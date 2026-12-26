@@ -59,17 +59,38 @@ public enum AlignContent {
      */
     SPACE_AROUND,
 
+    // CrystalGUI: CSS's physical positions, which physical() turns into START or END
+
+    LEFT,
+    RIGHT,
+
     // CrystalGUI: CSS's `safe` before a position
 
     SAFE_START,
     SAFE_END,
     SAFE_FLEX_START,
     SAFE_FLEX_END,
-    SAFE_CENTER;
+    SAFE_CENTER,
+    SAFE_LEFT,
+    SAFE_RIGHT;
 
     /** Whether content too big for its room goes to the start instead. */
     public boolean isSafe() {
         return ordinal() >= SAFE_START.ordinal();
+    }
+
+    /**
+     * {@code left} and {@code right} as the start or end they are on an axis; {@code start} on one that doesn't run
+     * across. Anything else is itself.
+     *
+     * <pre>{@code justify = justify.physical(isRow, rtl).keyword();}</pre>
+     */
+    public AlignContent physical(boolean across, boolean rtl) {
+        boolean left = this == LEFT || this == SAFE_LEFT;
+        if (!left && this != RIGHT && this != SAFE_RIGHT) return this;
+        boolean start = !across || left != rtl;
+        if (this == SAFE_LEFT || this == SAFE_RIGHT) return start ? SAFE_START : SAFE_END;
+        return start ? START : END;
     }
 
     /** This without {@code safe}: {@code SAFE_CENTER.keyword()} is {@code CENTER}. */

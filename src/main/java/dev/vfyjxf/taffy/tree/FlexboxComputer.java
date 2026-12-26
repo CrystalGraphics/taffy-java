@@ -192,7 +192,7 @@ public class FlexboxComputer {
         // normal behaves as stretch, except for justify-content where stretch is flex-start
         alignItems = or(style.getAlignItems(), AlignItems.STRETCH);
         AlignContent content = or(style.getAlignContent(), AlignContent.STRETCH);
-        AlignContent justify = or(style.justifyContent, AlignContent.FLEX_START);
+        AlignContent justify = or(style.justifyContent, AlignContent.FLEX_START).physical(isRow, rtl);
         alignContentSafe = content.isSafe();
         justifySafe = justify.isSafe();
         alignContent = content.keyword();

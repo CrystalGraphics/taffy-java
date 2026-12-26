@@ -406,6 +406,9 @@ default:
   sizes are known; a percentage resolves against any height the parent hands down; and a min-content main size adds up
   the flex bases.
 
+Where to look if an app on today's set lays a flexbox out differently: `computeFlex`, `compute` (its
+`heightIsDefinite`) and `determineContainerMainSize`.
+
 `TodayBlockComputer`, the branches and the flag go together.
 
 In both, a flex container's padding and border are a floor for a size its parent hands down, and a percentage width in a
@@ -415,3 +418,8 @@ In the web layout, a row item that measures itself takes its base size without a
 picture's base is its natural width. Its automatic minimum still sees the stretched height.
 
 There too, a cross min or max that changes a measured item's natural size carries through its ratio into its flex base.
+
+## `justify-content: left` and `right`
+
+`AlignContent` has `LEFT`, `RIGHT` and their `SAFE_` forms. Flexbox and grid turn them into start or end by their axis
+and direction (`AlignContent.physical`), and into start on an axis that doesn't run across.
