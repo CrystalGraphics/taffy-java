@@ -688,7 +688,9 @@ public class FlexboxComputer {
                     if (!isRow) inner = Math.max(inner, item.basis);
                     contribution = clamp(inner + item.marginMain(), item.minMain, item.maxMain);
                 } else {
-                    contribution = measuredContribution(item, availableMain, availableCross, innerSize);
+                    // CrystalGUI: held to the basis it can't shrink below or grow past, as Chrome holds it
+                    contribution = measuredContribution(item, availableMain, availableCross, innerSize) - item.marginMain();
+                    contribution = clamp(contribution, min, max) + item.marginMain();
                 }
 
                 float diff = contribution - item.marginMain() - item.basis;
