@@ -256,6 +256,10 @@ public class FlexboxComputer {
             nodeOuterMain = containerMain;
             LengthPercentage gap = isRow ? tree.getStyle(node).getGap().width : tree.getStyle(node).getGap().height;
             gapMain = gap.resolveOrZero(innerMain);
+            // CrystalGUI: a row that took more than the room offered breaks its lines at the width it took
+            if (web && isRow && isWrap && !isBalance && availableMain.isDefinite() && innerMain > availableMain.getValue()) {
+                lines = collectLines(items, AvailableSpace.definite(innerMain));
+            }
             // CrystalGUI: a percentage padding or margin read as 0 while the content sized a row, and Chrome resolves
             // it against that width once it has it
             if (web && isRow && percentEdges(items)) {
@@ -646,6 +650,19 @@ public class FlexboxComputer {
                     float least = intrinsicMainSize(lines, AvailableSpace.minContent(), availableCross) + inset;
                     outer = Math.max(availableMain.getValue(), least);
                 }
+            } else if (web && isRow && isWrap && !isBalance && availableMain.isDefinite()) {
+                // CrystalGUI: a row that wraps takes the room it has, and never less than its widest item: that item's
+                // own width, or its min-content one. Chrome reads no flex basis for this
+                float widest = 0f;
+                for (FlexLine line : lines) {
+                    for (FlexItem item : line.items) {
+                        float own = !isNaN(item.sizeMain) ? item.sizeMain : measureMain(item, size(NaN, NaN),
+                                size(NaN, nodeInnerCross), size(AvailableSpace.minContent(), availableCross));
+                        widest = Math.max(widest,
+                                atLeast(clamp(own, item.minMain, item.maxMain), item.pbMain) + item.marginMain());
+                    }
+                }
+                outer = Math.max(availableMain.getValue(), widest + inset);
             // CrystalGUI: today's layout adds the bases up for any min-content size
             } else if (availableMain.isDefinite() || (availableMain.isMinContent() && (isWrap || !web))) {
                 float longest = 0f;
