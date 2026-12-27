@@ -447,10 +447,10 @@ public class FlexboxComputer {
             float minCrossSide = item.minCross, maxCrossSide = item.maxCross;
             float minMainSide = item.minMain, maxMainSide = item.maxMain;
             if (!isNaN(ratio)) {
-                minCrossSide = or(minCrossSide, transfer(item.minMain, ratio, false));
-                maxCrossSide = or(maxCrossSide, transfer(item.maxMain, ratio, false));
-                minMainSide = or(minMainSide, transfer(item.minCross, ratio, true));
-                maxMainSide = or(maxMainSide, transfer(item.maxCross, ratio, true));
+                minCrossSide = or(minCrossSide, transfer(item, item.minMain, false));
+                maxCrossSide = or(maxCrossSide, transfer(item, item.maxMain, false));
+                minMainSide = or(minMainSide, transfer(item, item.minCross, true));
+                maxMainSide = or(maxMainSide, transfer(item, item.maxCross, true));
             }
 
             AvailableSpace itemCrossSpace;
@@ -562,7 +562,7 @@ public class FlexboxComputer {
 
         if (crossSizeIsDefinite && !isNaN(item.aspectRatio) && !isNaN(knownCross)) {
             item.basisIsDefinite = true;
-            return transfer(knownCross, item.aspectRatio, true);
+            return transfer(item, knownCross, true);
         }
 
         AvailableSpace mainSpace = keywordSpace != null ? keywordSpace
@@ -571,7 +571,7 @@ public class FlexboxComputer {
         if (!isRow && !isNaN(item.aspectRatio) && isNaN(knownCross)) {
             float width = layoutComputer.measureChildSize(item.node, knownSize, childParent, size(mainSpace, itemCrossSpace),
                 SizingMode.CONTENT_SIZE, TaffyLine.FALSE).width;
-            return transfer(width, item.aspectRatio, true);
+            return transfer(item, width, true);
         }
         return measureMain(item, knownSize, childParent, size(mainSpace, itemCrossSpace));
     }
@@ -813,8 +813,8 @@ public class FlexboxComputer {
         }
         float minCrossSide = item.minCross, maxCrossSide = item.maxCross;
         if (!isNaN(item.aspectRatio)) {
-            minCrossSide = or(minCrossSide, transfer(item.minMain, item.aspectRatio, false));
-            maxCrossSide = or(maxCrossSide, transfer(item.maxMain, item.aspectRatio, false));
+            minCrossSide = or(minCrossSide, transfer(item, item.minMain, false));
+            maxCrossSide = or(maxCrossSide, transfer(item, item.maxMain, false));
         }
         float knownCross = clamp(item.sizeCross, minCrossSide, maxCrossSide);
         if (item.alignSelf == AlignItems.STRETCH && isNaN(knownCross) && crossSpace.isDefinite()) {
@@ -822,7 +822,7 @@ public class FlexboxComputer {
         }
         float measured = measureMain(item, size(NaN, knownCross), innerSize, size(availableMain, crossSpace));
         if (!isNaN(item.aspectRatio) && !isNaN(knownCross)) {
-            measured = Math.max(measured, transfer(knownCross, item.aspectRatio, true));
+            measured = Math.max(measured, transfer(item, knownCross, true));
         }
         float inner = isRow ? measured : Math.max(measured, item.basis);
         return clamp(inner + item.marginMain(), item.minMain, item.maxMain);
@@ -923,8 +923,8 @@ public class FlexboxComputer {
 
             float minSide = item.minCross, maxSide = item.maxCross;
             if (!isNaN(item.aspectRatio)) {
-                minSide = or(minSide, transfer(item.minMain, item.aspectRatio, false));
-                maxSide = or(maxSide, transfer(item.maxMain, item.aspectRatio, false));
+                minSide = or(minSide, transfer(item, item.minMain, false));
+                maxSide = or(maxSide, transfer(item, item.maxMain, false));
             }
             float cross = atLeast(clamp(item.sizeCross, minSide, maxSide), item.pbCross);
 
@@ -1730,9 +1730,13 @@ public class FlexboxComputer {
     }
 
     /** The main side of a cross length through {@code aspect-ratio} (or back), NaN without both. */
-    private float transfer(float length, float ratio, boolean toMain) {
+    private float transfer(FlexItem item, float length, boolean toMain) {
         boolean toWidth = toMain == isRow;
-        return toWidth ? length * ratio : length / ratio;
+        // CrystalGUI: the ratio is of the box that box-sizing names, as CSS has it, and every length here is the border box's
+        boolean content = item.style.getBoxSizing() == BoxSizing.CONTENT_BOX;
+        float from = content ? toMain ? item.pbCross : item.pbMain : 0f, to = content ? toMain ? item.pbMain : item.pbCross : 0f;
+        float inside = Math.max(0f, length - from);
+        return (toWidth ? inside * item.aspectRatio : inside / item.aspectRatio) + to;
     }
 
     private static float gaps(float gap, int count) {
