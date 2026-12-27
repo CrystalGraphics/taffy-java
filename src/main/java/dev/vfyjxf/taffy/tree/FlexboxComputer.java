@@ -756,7 +756,9 @@ public class FlexboxComputer {
                 } else if (!isNaN(preferred)) {
                     float inner = Math.max(preferred, item.pbMain);
                     if (!isRow) inner = Math.max(inner, item.basis);
-                    contribution = clamp(inner + item.marginMain(), item.minMain, item.maxMain);
+                    // CrystalGUI: an own width is floored and capped by the basis too, as a measured one is below
+                    contribution = web && isRow ? clamp(inner, min, max) + item.marginMain()
+                            : clamp(inner + item.marginMain(), item.minMain, item.maxMain);
                 } else {
                     // CrystalGUI: held to the basis it can't shrink below or grow past, as Chrome holds it
                     contribution = measuredContribution(item, availableMain, availableCross, innerSize) - item.marginMain();
