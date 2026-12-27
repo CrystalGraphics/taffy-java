@@ -446,3 +446,8 @@ boxes are, rather than beside its floats as a box. `BlockComputer` hands it the 
 
 In the web layout, `FlexboxComputer` builds a row's items again once its width has come from their content, where
 one has a percentage padding or margin: the percentage read as 0 while sizing, and resolves against that width.
+
+## `grid-template-areas`' empty cells
+
+The explicit grid is as large as the area template draws it (`TaffyStyle.gridTemplateAreaRows`/`Columns`), named
+cells or not, as CSS has it.
