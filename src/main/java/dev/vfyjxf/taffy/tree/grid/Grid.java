@@ -389,7 +389,8 @@ public final class Grid {
             byRow.computeIfAbsent(key, row -> new ArrayList<>()).add(item);
         }
         if (byRow == null) return;
-        if (anySubgrids) shims = new HashMap<>();
+        // the columns' are already in it
+        if (anySubgrids) shims = new HashMap<>(shims);
         for (List<GridItem> row : byRow.values()) {
             float[] baselines = new float[row.size()];
             float lowest = Float.NEGATIVE_INFINITY;
@@ -403,7 +404,7 @@ public final class Grid {
                     NO_COLLAPSE);
                 boolean last = item.alignSelf == AlignItems.LAST_BASELINE;
                 float baseline = last ? output.lastBaselines().y : output.firstBaselines().y;
-                if (Float.isNaN(baseline)) baseline = output.size().height;
+                if (Float.isNaN(baseline)) baseline = synthesized(item, output.size().height);
                 // from the row's edge the group hangs from
                 baselines[i] = last
                     ? item.span(VERTICAL).extraEnd + Resolve.resolveLpaOrZero(item.style.getMargin().bottom, area.width)
@@ -420,6 +421,62 @@ public final class Grid {
             }
         }
         hand();
+    }
+
+    /**
+     * {@link #alignBaselines} along the columns, which only a vertical box has a baseline for: {@code justify-self:
+     * baseline} groups by the column line on its block-start side, {@code last baseline} by the one opposite.
+     */
+    private void alignColumnBaselines() {
+        if (columns.placed) {
+            for (GridItem item : items) item.columnShim = inheritedShims.getOrDefault(columnKey(item), 0f);
+            for (GridItem item : items) item.columnShimRight = atRight(item);
+            return;
+        }
+        Map<Integer, List<GridItem>> byColumn = null;
+        for (GridItem item : sharing(HORIZONTAL)) {
+            if (item.style.blockStartsRight == null || !item.justifyLast && item.justifySelf != AlignItems.BASELINE) continue;
+            if (byColumn == null) byColumn = new HashMap<>();
+            item.columnShimRight = atRight(item);
+            GridSpan span = item.span(HORIZONTAL);
+            int key = item.columnShimRight != rightToLeft ? -span.to : span.from;
+            byColumn.computeIfAbsent(key, column -> new ArrayList<>()).add(item);
+        }
+        if (byColumn == null) return;
+        if (anySubgrids) shims = new HashMap<>(shims);
+        for (List<GridItem> column : byColumn.values()) {
+            float[] baselines = new float[column.size()];
+            float furthest = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < baselines.length; i++) {
+                GridItem item = column.get(i);
+                item.columnShim = 0f;
+                FloatSize area = FloatSize.none();
+                float width = item.width(layout, area);
+                float own = item.justifyLast ? item.style.lastBlockBaseline : item.style.blockBaseline;
+                if (Float.isNaN(own)) own = width / 2f;
+                GridSpan span = item.span(HORIZONTAL);
+                boolean endSide = item.columnShimRight != rightToLeft;
+                LengthPercentageAuto margin = item.columnShimRight ? item.style.getMargin().right : item.style.getMargin().left;
+                baselines[i] = (endSide != span.flipped ? span.extraEnd : span.extraStart) + Resolve.resolveLpaOrZero(margin, 0f) + own;
+                furthest = Math.max(furthest, baselines[i]);
+            }
+            for (int i = 0; i < baselines.length; i++) {
+                GridItem item = column.get(i);
+                item.columnShim = furthest - baselines[i];
+                item.forget(HORIZONTAL);
+                if (anySubgrids) shims.put(columnKey(item), item.columnShim);
+            }
+        }
+        hand();
+    }
+
+    private static boolean atRight(GridItem item) {
+        return item.style.blockStartsRight != null && item.style.blockStartsRight != item.justifyLast;
+    }
+
+    /** Where a column's shim is kept among the rows', which go by the node's own id. */
+    private static long columnKey(GridItem item) {
+        return -item.node.getId() - 1;
     }
 
     private void afterColumns() {
@@ -454,6 +511,7 @@ public final class Grid {
 
         build();
         hand();
+        alignColumnBaselines();
         size(HORIZONTAL);
         if (Float.isNaN(columns.list.innerSize)) columns.list.innerSize = columns.list.total();
         afterColumns();
@@ -494,6 +552,7 @@ public final class Grid {
         boolean rowsAgain = rows.ownsTracks() && Float.isNaN(outer.height) && percentRows;
         if (rowsAgain) forget(VERTICAL);
         if (columnsAgain || columnsChanged) {
+            alignColumnBaselines();
             size(HORIZONTAL);
             afterColumns();
             if (!rowsAgain) rowsChanged = contributionsChanged(VERTICAL);
@@ -625,7 +684,7 @@ public final class Grid {
         width = both.width;
         height = both.height;
         if (item.span(VERTICAL).subgrid && !absolute) {
-            height = roomHeight;
+            height = style.sizeContained ? 0f : roomHeight;
         } else if (Float.isNaN(height)) {
             if (absolute && !Float.isNaN(inset.top) && !Float.isNaN(inset.bottom) && !keywordHeight) {
                 height = Math.max(0f, roomHeight - inset.top - inset.bottom);
@@ -638,7 +697,7 @@ public final class Grid {
         both = Resolve.maybeClampSize(Resolve.maybeApplyAspectRatio(new FloatSize(width, height), ratio), min, max);
         if (!absolute) {
             if (item.span(HORIZONTAL).subgrid) both.width = roomWidth;
-            if (item.span(VERTICAL).subgrid) both.height = roomHeight;
+            if (item.span(VERTICAL).subgrid) both.height = height;
         }
 
         TaffySize<AvailableSpace> space = new TaffySize<>(AvailableSpace.definite(roomWidth), AvailableSpace.definite(roomHeight));
@@ -653,17 +712,33 @@ public final class Grid {
         LayoutOutput output = layout.performChildLayout(item.node, both, area, space, SizingMode.INHERENT_SIZE, NO_COLLAPSE);
         width = Float.isNaN(both.width) ? TaffyMath.clamp(output.size().width, min.width, max.width) : both.width;
         height = Float.isNaN(both.height) ? TaffyMath.clamp(output.size().height, min.height, max.height) : both.height;
+        // As Chrome: a subgrid along rows alone, as wide as a keyword says, resolves percentage columns against that
+        // width and is then as wide as the tracks came out
+        if (!absolute && keywordWidth && !widthStyle.isStretch() && item.span(VERTICAL).subgrid
+            && !item.span(HORIZONTAL).subgrid && item.grid.columns.list.usesPercentage()) {
+            width = TaffyMath.clamp(item.grid.columns.list.total() + item.grid.inset.horizontalAxisSum(), min.width, max.width);
+        }
 
         if (item.justifySafe && width + fixed.left + fixed.right > area.width) justify = AlignItems.START;
         if (item.alignSafe && height + fixed.top + fixed.bottom > area.height) align = AlignItems.START;
+        // A vertical box's baselines are along this axis, so it falls back to its own block start and end
+        if ((item.justifyLast || item.justifySelf == AlignItems.BASELINE) && style.blockStartsRight != null) {
+            boolean atRight = style.blockStartsRight != item.justifyLast;
+            justify = atRight == rightToLeft ? AlignItems.START : AlignItems.END;
+        }
+        // What a column's baseline moved it by comes out of the area, from the side the group hangs from
+        if (!absolute && item.columnShim > 0f) {
+            if (!item.columnShimRight) left += item.columnShim;
+            area = new FloatSize(area.width - item.columnShim, area.height);
+        }
         float x = left + within(area.width, width, justify, inset.left, inset.right, margin.left, margin.right, 0f,
             absolute, rightToLeft);
         float y = top + within(area.height, height, align, inset.top, inset.bottom, margin.top, margin.bottom,
             item.baselineShim, absolute, bottomUp);
         float baseline = output.firstBaselines().y;
-        item.containerBaseline = y + (Float.isNaN(baseline) ? height : baseline);
-        float last = output.lastBaselines().y;
-        item.containerLastBaseline = y + (Float.isNaN(last) ? height : last);
+        item.containerBaseline = y + (Float.isNaN(baseline) ? synthesized(item, height) : baseline);
+        float below = output.lastBaselines().y;
+        item.containerLastBaseline = y + (Float.isNaN(below) ? synthesized(item, height) : below);
         if (style.getPosition() == TaffyPosition.RELATIVE) {
             boolean fromRight = Float.isNaN(inset.left) || rightToLeft && !Float.isNaN(inset.right);
             x += !fromRight ? inset.left : Float.isNaN(inset.right) ? 0f : -inset.right;
@@ -673,6 +748,11 @@ public final class Grid {
         tree.setUnroundedLayout(item.node, new Layout(item.order, new FloatPoint(x, y), new FloatSize(width, height),
             output.contentSize(), new FloatSize(style.getOverflow().y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f,
             style.getOverflow().x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f), border, padding, margin));
+    }
+
+    /** The baseline of a box with none of its own. */
+    private static float synthesized(GridItem item, float height) {
+        return item.style.centralBaseline ? height / 2f : height;
     }
 
     /** What each {@code auto} margin came to. */

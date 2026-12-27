@@ -34,8 +34,6 @@ final class TrackSizing {
     private static final Measure NO_LIMIT = track -> POSITIVE_INFINITY;
     private static final Predicate<GridTrack> ANY = track -> true;
     private static final Predicate<GridTrack> INTRINSIC_MAX = GridTrack::hasIntrinsicMax;
-    private static final Predicate<GridTrack> MAX_OR_FIT_MAX = track ->
-        track.max == Kind.MAX_CONTENT || track.max == Kind.FIT_CONTENT;
     private static final Predicate<GridTrack> CONTENT_MIN = track ->
         track.min == Kind.MIN_CONTENT || track.min == Kind.MAX_CONTENT;
     private static final Predicate<GridTrack> MAX_CONTENT_MIN = track -> track.min == Kind.MAX_CONTENT;
@@ -186,15 +184,13 @@ final class TrackSizing {
             } else if (track.hasIntrinsicMax()) {
                 grow = item.minContentContribution(layout, axis);
             }
-            track.growthLimitPlannedIncrease = Math.max(track.growthLimitPlannedIncrease, grow);
-        }
-        for (GridTrack track : tracks) {
-            float grow = track.growthLimitPlannedIncrease;
-            if (grow > 0f) {
+            // an item that asks for nothing still ends the limit's being infinite
+            if (track.max == Kind.FIT_CONTENT || maxContentMax.test(track) || track.hasIntrinsicMax()) {
                 track.growthLimit = track.growthLimit == POSITIVE_INFINITY ? grow : Math.max(track.growthLimit, grow);
             }
+        }
+        for (GridTrack track : tracks) {
             track.infinitelyGrowable = false;
-            track.growthLimitPlannedIncrease = 0f;
             track.growthLimit = Math.max(track.growthLimit, track.baseSize);
         }
     }
@@ -245,15 +241,15 @@ final class TrackSizing {
                 if (!spans(item, AUTO_OR_MAX_CONTENT_MIN)) continue;
                 float space = limited(item.maxContentContribution(layout, axis), item.trackLimit(axis));
                 if (flex) space = scaledToFlex(item, space);
-                if (spans(item, MAX_CONTENT_MIN)) growBases(item, space, flex, MAX_CONTENT_MIN, NO_LIMIT, MAX_OR_FIT_MAX);
-                else growBases(item, space, flex, AUTO_MIN, LIMITED_GROWTH, MAX_OR_FIT_MAX);
+                if (spans(item, MAX_CONTENT_MIN)) growBases(item, space, flex, MAX_CONTENT_MIN, GROWTH_LIMIT, maxContentMax);
+                else growBases(item, space, flex, AUTO_MIN, LIMITED_GROWTH, maxContentMax);
             }
             flushBases();
         }
 
         for (GridItem item : batch) {
             if (!spans(item, MAX_CONTENT_MIN)) continue;
-            growBases(item, item.maxContentContribution(layout, axis), flex, MAX_CONTENT_MIN, GROWTH_LIMIT, MAX_OR_FIT_MAX);
+            growBases(item, item.maxContentContribution(layout, axis), flex, MAX_CONTENT_MIN, GROWTH_LIMIT, maxContentMax);
         }
         flushBases();
         for (GridTrack track : tracks) track.growthLimit = Math.max(track.growthLimit, track.baseSize);
@@ -316,7 +312,9 @@ final class TrackSizing {
         if (!any) return;
         float left = distribute(Math.max(0f, space - used), from, to, affected, share, BASE_SIZE, limit);
         if (left > 0.000001f) {
-            distribute(left, from, to, anyBeyond ? affected.and(beyond) : affected, share, BASE_SIZE, FIT_CONTENT_LIMIT);
+            distribute(left, from, to, anyBeyond ? affected.and(beyond) : affected, share, BASE_SIZE,
+                // as Chrome, fit-content()'s argument does not hold back what a minimum asks for
+                beyond == INTRINSIC_MAX ? NO_LIMIT : FIT_CONTENT_LIMIT);
         }
         for (int i = from; i < to; i++) {
             GridTrack track = tracks[i];

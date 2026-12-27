@@ -43,6 +43,8 @@ final class GridItem {
 
     final AlignItems alignSelf;
     final AlignItems justifySelf;
+    /** Whether that was {@code last baseline}, which a vertical box falls back to its own block end for. */
+    boolean justifyLast;
     /** Whether {@code safe} was written before each: too big for its area, the item goes to the start. */
     final boolean alignSafe, justifySafe;
     private final float aspectRatio;
@@ -51,6 +53,9 @@ final class GridItem {
     Grid grid;
 
     float baselineShim;
+    /** The same along the columns, and the side it is on. */
+    float columnShim;
+    boolean columnShimRight;
 
     private FloatSize areaSize;
     private FloatSize knownFor;
@@ -74,7 +79,8 @@ final class GridItem {
         this.alignSelf = align.resolved(false);
         // Along the inline axis there's no baseline to share, so a last one is the end
         AlignItems inline = justify.resolved(opposite);
-        this.justifySelf = inline == AlignItems.LAST_BASELINE ? AlignItems.END : inline;
+        this.justifyLast = inline == AlignItems.LAST_BASELINE;
+        this.justifySelf = justifyLast ? AlignItems.END : inline;
         this.aspectRatio = style.getAspectRatio();
     }
 
@@ -159,7 +165,7 @@ final class GridItem {
         TaffyRect<LengthPercentageAuto> margin = style.getMargin();
         return new FloatSize(
             Resolve.resolveLpaOrZero(margin.left, 0f) + Resolve.resolveLpaOrZero(margin.right, 0f)
-                + columns.extraStart + columns.extraEnd,
+                + columns.extraStart + columns.extraEnd + columnShim,
             Resolve.resolveLpaOrZero(margin.top, areaWidth) + Resolve.resolveLpaOrZero(margin.bottom, areaWidth)
                 + rows.extraStart + rows.extraEnd + baselineShim);
     }
@@ -229,7 +235,7 @@ final class GridItem {
         FloatRect margin = Resolve.resolveRectLpaOrZero(style.getMargin(), area.width);
         if (!Float.isNaN(space.width)) {
             width = AvailableSpace.definite(Math.max(0f, space.width - margin.horizontalAxisSum()
-                - columns.extraStart - columns.extraEnd));
+                - columns.extraStart - columns.extraEnd - columnShim));
         }
         if (!Float.isNaN(space.height)) {
             height = AvailableSpace.definite(Math.max(0f, space.height - margin.verticalAxisSum()

@@ -127,6 +127,7 @@ final class GridAxis {
     void addEdges(GridItem item) {
         GridSpan span = item.span(axis);
         float half = gapDifference(false) / 2f;
+        span.flipped = step < 0;
         span.extraStart = span.start == 0 ? firstEdge() : half;
         span.extraEnd = span.end == counts.explicit ? lastEdge() : half;
     }

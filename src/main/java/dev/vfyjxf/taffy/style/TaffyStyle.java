@@ -410,6 +410,27 @@ public final class TaffyStyle {
     public boolean gridRowsReversed;
 
     /**
+     * CrystalGUI: whether a box with no baseline of its own has one through its middle, as in {@code vertical-rl} and
+     * {@code vertical-lr} text, and not along its bottom.
+     */
+    public boolean centralBaseline;
+
+    /**
+     * CrystalGUI: whether a box in vertical text starts its blocks at the right; null in horizontal text. A grid lays its
+     * {@code justify-self: baseline} there, and {@code last baseline} opposite.
+     */
+    public Boolean blockStartsRight;
+
+    /** CrystalGUI: {@code contain: size}, which as in Chrome leaves a subgrid along rows no height of its own. */
+    public boolean sizeContained;
+
+    /**
+     * CrystalGUI: for such a box, how far its first baseline is from its block-start edge and its last from its block-end
+     * edge. NaN, and a grid column takes its middle.
+     */
+    public float blockBaseline = Float.NaN, lastBlockBaseline = Float.NaN;
+
+    /**
      * CrystalGUI: the names of each line of {@code grid-template-columns}, in order: one set before each track or
      * {@code repeat()}, and one after the last. Names inside a {@code repeat()} are the repetition's own.
      * Empty when no line is named.
@@ -521,6 +542,11 @@ public final class TaffyStyle {
         copy.gridTemplateAreaRows = this.gridTemplateAreaRows;
         copy.gridTemplateAreaColumns = this.gridTemplateAreaColumns;
         copy.gridRowsReversed = this.gridRowsReversed;
+        copy.centralBaseline = this.centralBaseline;
+        copy.blockStartsRight = this.blockStartsRight;
+        copy.sizeContained = this.sizeContained;
+        copy.blockBaseline = this.blockBaseline;
+        copy.lastBlockBaseline = this.lastBlockBaseline;
         copy.gridTemplateColumnNames = this.gridTemplateColumnNames;
         copy.gridTemplateRowNames = this.gridTemplateRowNames;
         copy.gridTemplateColumnsSubgrid = this.gridTemplateColumnsSubgrid;

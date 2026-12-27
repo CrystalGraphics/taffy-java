@@ -88,6 +88,7 @@ public class FlexboxComputer {
         AlignItems alignSelf;
         boolean alignSafe;
         TaffyPoint<Overflow> overflow;
+        boolean centralBaseline;
         float shrink, grow;
         boolean basisIsDefinite;
         float resolvedMinMain;
@@ -375,6 +376,7 @@ public class FlexboxComputer {
             item.alignSafe = align.isSafe();
             item.alignSelf = align.resolved(opposes(child, !isRow));
             item.overflow = style.getOverflow();
+            item.centralBaseline = style.centralBaseline;
             item.grow = style.getFlexGrow();
             item.shrink = style.getFlexShrink();
             items.add(item);
@@ -984,25 +986,26 @@ public class FlexboxComputer {
                     size(item.targetMain, item.hypotheticalInnerCross), size(nodeInnerMain, nodeInnerCross), space,
                     TaffyLine.FALSE, itemHeightIsDefinite(item)));
                 if (inBaselineAlignment(item)) {
-                    item.baseline = firstBaseline(output, item.overflow) + item.marginCrossStart;
+                    item.baseline = firstBaseline(output, item) + item.marginCrossStart;
                 } else {
-                    item.last = output.size().height - lastBaseline(output, item.overflow) + item.marginCrossEnd;
+                    item.last = output.size().height - lastBaseline(output, item) + item.marginCrossEnd;
                 }
             }
         }
     }
 
     /** An item's first baseline, its bottom where it has none. A scroll container's stays inside its box. */
-    private static float firstBaseline(LayoutOutput output, TaffyPoint<Overflow> overflow) {
-        return baselineIn(output.firstBaselines(), output.size().height, overflow);
+    private static float firstBaseline(LayoutOutput output, FlexItem item) {
+        return baselineIn(output.firstBaselines(), output.size().height, item);
     }
 
-    private static float lastBaseline(LayoutOutput output, TaffyPoint<Overflow> overflow) {
-        return baselineIn(output.lastBaselines(), output.size().height, overflow);
+    private static float lastBaseline(LayoutOutput output, FlexItem item) {
+        return baselineIn(output.lastBaselines(), output.size().height, item);
     }
 
-    private static float baselineIn(FloatPoint baselines, float height, TaffyPoint<Overflow> overflow) {
-        float baseline = or(baselines != null ? baselines.y : NaN, height);
+    private static float baselineIn(FloatPoint baselines, float height, FlexItem item) {
+        TaffyPoint<Overflow> overflow = item.overflow;
+        float baseline = or(baselines != null ? baselines.y : NaN, item.centralBaseline ? height / 2f : height);
         return overflow.y.isScrollContainer() ? Math.max(0f, Math.min(baseline, height)) : baseline;
     }
 
@@ -1215,8 +1218,8 @@ public class FlexboxComputer {
                 float baselineFrom = isRow
                     ? crossCursor + item.offsetCross + lineOffset + item.marginCrossStart
                     : mainCursor + item.offsetMain + item.marginMainStart;
-                item.baseline = baselineFrom + firstBaseline(output, item.overflow);
-                item.last = baselineFrom + lastBaseline(output, item.overflow);
+                item.baseline = baselineFrom + firstBaseline(output, item);
+                item.last = baselineFrom + lastBaseline(output, item);
 
                 float scrollbar = item.style.getScrollbarWidth();
                 FloatRect margin = isRow
