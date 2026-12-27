@@ -53,6 +53,10 @@ public enum AlignItems {
     SELF_END,
     /** CSS's {@code anchor-center}: centre here, and on the anchor where its host places an anchored box. */
     ANCHOR_CENTER,
+    /** CSS's {@code legacy left}, {@code right} and {@code center}: the position, which an unset child takes too. */
+    LEGACY_LEFT,
+    LEGACY_RIGHT,
+    LEGACY_CENTER,
     SAFE_START,
     SAFE_END,
     SAFE_FLEX_START,
@@ -69,7 +73,9 @@ public enum AlignItems {
     /** This without {@code safe}: {@code SAFE_CENTER.keyword()} is {@code CENTER}. */
     public AlignItems keyword() {
         return switch (this) {
-            case ANCHOR_CENTER -> CENTER;
+            case ANCHOR_CENTER, LEGACY_CENTER -> CENTER;
+            case LEGACY_LEFT -> START;
+            case LEGACY_RIGHT -> END;
             case SAFE_START -> START;
             case SAFE_END -> END;
             case SAFE_FLEX_START -> FLEX_START;
