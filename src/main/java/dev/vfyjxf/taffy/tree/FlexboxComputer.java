@@ -670,7 +670,10 @@ public class FlexboxComputer {
                 float longest = 0f;
                 for (FlexLine line : lines) {
                     float total = gaps(gapMain, line.items.size());
-                    for (FlexItem item : line.items) total += basisLength(item);
+                    // CrystalGUI: held to its maximum too, as in Chrome: a list with a max-height counts as that tall
+                    for (FlexItem item : line.items) {
+                        total += Math.max(clamp(item.basis, item.minMain, item.maxMain), item.pbMain) + item.marginMain();
+                    }
                     longest = Math.max(longest, total);
                 }
                 outer = longest + inset;
