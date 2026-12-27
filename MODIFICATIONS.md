@@ -453,3 +453,9 @@ one has a percentage padding or margin: the percentage read as 0 while sizing, a
 
 The explicit grid is as large as the area template draws it (`TaffyStyle.gridTemplateAreaRows`/`Columns`), named
 cells or not, as CSS has it.
+
+## A capped item in an auto-sized column
+
+`FlexboxComputer.determineContainerMainSize` holds each item to its maximum as well as its minimum when it adds the bases
+up in a definite space. Upstream ignores `max-height` there, so a column round a capped scroller came out as tall as
+everything in the scroller.
