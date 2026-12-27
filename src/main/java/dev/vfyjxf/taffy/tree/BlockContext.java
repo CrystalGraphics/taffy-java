@@ -64,6 +64,11 @@ final class BlockContext {
         return floats.bands(y, left, right);
     }
 
+    /** Whether any float was placed in the formatting context so far. */
+    boolean hasFloats() {
+        return floats.hasFloats();
+    }
+
     boolean hasActiveFloats(float minY) {
         return floats.hasActiveFloats(minY + y);
     }

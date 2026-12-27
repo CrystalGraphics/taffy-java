@@ -85,11 +85,26 @@ public class TaffyTree {
     /** Whether to round layout values */
     private boolean useRounding = true;
 
-    /** CrystalGUI: whether any node floats, in the layout running now. */
-    private boolean hasFloats;
+    /** CrystalGUI: numbers the layouts, so that what {@link #markFloats} found in an earlier one is out of date. */
+    private int floatPass;
 
-    boolean hasFloats() {
-        return hasFloats;
+    /** CrystalGUI: whether laying {@code node} out places floats in the block formatting context it is in. */
+    boolean holdsFloats(NodeId node) {
+        return nodes.get(node.getId()).floatPass == floatPass;
+    }
+
+    /** Marks each box between a float and the box that starts its formatting context. */
+    private void markFloats() {
+        floatPass++;
+        nodes.forEach((id, data) -> {
+            if (data.getStyle().getFloating() == TaffyFloat.NONE) return;
+            for (NodeId up = parents.get(id); up != null; up = parents.get(up.getId())) {
+                NodeData above = nodes.get(up.getId());
+                if (above == null || above.floatPass == floatPass) return;
+                above.floatPass = floatPass;
+                if (BlockComputer.establishesBfc(above.getStyle())) return;
+            }
+        });
     }
     
     /** Optional listener for layout change notifications */
@@ -722,6 +737,14 @@ public class TaffyTree {
     }
 
     /**
+     * CrystalGUI: {@code node} was laid out for this place alone, among floats: nothing cached answers for it again, but it
+     * is clean, so that a change in it reaches its ancestors.
+     */
+    void laidOutUncached(NodeId node) {
+        nodes.get(node.getId()).getCache().passOver();
+    }
+
+    /**
      * Clears the cache for a node.
      */
     public void clearCache(NodeId node) {
@@ -777,7 +800,7 @@ public class TaffyTree {
                                           MeasureFunc defaultMeasureFunc) {
         // This will be implemented by the compute module
         // For now, delegate to the LayoutComputer
-        hasFloats = nodes.anyValue(data -> data.getStyle().getFloating() != TaffyFloat.NONE);
+        markFloats();
         LayoutComputer computer = new LayoutComputer(this, defaultMeasureFunc);
         computer.computeLayout(rootNode, availableSpace);
         

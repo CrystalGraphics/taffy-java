@@ -38,6 +38,9 @@ public class NodeData {
     private SubgridTracks subgridTracks;
     private SubgridTracks cachedWith;
 
+    /** CrystalGUI: the layout that last found a float below this node. @see TaffyTree#holdsFloats */
+    int floatPass;
+
     /** The cached results of layout computation */
     private final LayoutCache cache;
     

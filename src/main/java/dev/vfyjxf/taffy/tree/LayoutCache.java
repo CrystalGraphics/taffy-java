@@ -128,8 +128,11 @@ public final class LayoutCache {
             return null;
         }
 
-        // For ComputeSize, check all measure cache entries
-        for (int i = 0; i < CACHE_SIZE; i++) {
+        // For ComputeSize, check all measure cache entries. CrystalGUI: the one it would be stored in first, which answers
+        // almost always, where walking up to it reads entries from all over memory
+        int own = computeCacheSlot(knownDimensions, availableSpace);
+        for (int n = 0; n < CACHE_SIZE; n++) {
+            int i = n == 0 ? own : n <= own ? n - 1 : n;
             CacheEntry<FloatSize> entry = measureEntries[i];
             if (entry != null && entry.indefiniteHeight == indefiniteHeight) {
                 FloatSize cachedSize = entry.content;
@@ -215,6 +218,12 @@ public final class LayoutCache {
         Arrays.fill(measureEntries, null);
         isEmpty = true;
         return wasAlreadyEmpty;
+    }
+
+    /** CrystalGUI: drops every entry and leaves the node clean. */
+    void passOver() {
+        clear();
+        isEmpty = false;
     }
 
     /**

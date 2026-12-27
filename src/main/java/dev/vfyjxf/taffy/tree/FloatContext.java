@@ -50,6 +50,10 @@ final class FloatContext {
 
     private float width;
     private boolean hasFloats;
+
+    boolean hasFloats() {
+        return hasFloats;
+    }
     private final List<Segment> segments = new ArrayList<>();
     // The first and past-the-last band of the latest float, left then right
     private final int[] lastStart = new int[2], lastEnd = new int[2];

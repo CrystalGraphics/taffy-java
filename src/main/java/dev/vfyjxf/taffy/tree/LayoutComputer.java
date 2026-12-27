@@ -231,8 +231,23 @@ public class LayoutComputer {
      * @param context null where the child starts its own
      */
     LayoutOutput computeChildLayout(NodeId node, LayoutInput inputs, BlockContext context) {
-        // Laying a block out places its floats in the context, which a cached answer would skip
-        if (context != null && tree.hasFloats()) return computeLayoutUncached(node, inputs, context);
+        TaffyStyle own = tree.getStyle(node);
+        if (!(Float.isNaN(own.containedWidth) && Float.isNaN(own.containedHeight))
+                && inputs.runMode() != RunMode.PERFORM_HIDDEN_LAYOUT) {
+            inputs = contained(own, inputs);
+            // Its width is all that is asked, and nothing in it says that
+            if (inputs.runMode() == RunMode.COMPUTE_SIZE && inputs.axis() == RequestedAxis.HORIZONTAL
+                    && !Float.isNaN(inputs.knownDimensions().width)) {
+                return LayoutOutput.fromOuterSize(new FloatSize(inputs.knownDimensions().width,
+                    Float.isNaN(inputs.knownDimensions().height) ? 0f : inputs.knownDimensions().height));
+            }
+        }
+        // Laying a block out places its floats in the context, which a cached answer would skip, and goes round those there
+        if (context != null && (context.hasFloats() || tree.holdsFloats(node))) {
+            LayoutOutput output = computeLayoutUncached(node, inputs, context);
+            tree.laidOutUncached(node);
+            return output;
+        }
 
         // Handle hidden layout
         if (inputs.runMode() == RunMode.PERFORM_HIDDEN_LAYOUT) {
@@ -272,6 +287,33 @@ public class LayoutComputer {
         );
 
         return output;
+    }
+
+    /** {@code inputs} with a size on each contained axis that has none: as if the box were empty (css-contain-2 3.1). */
+    private LayoutInput contained(TaffyStyle style, LayoutInput inputs) {
+        FloatSize known = inputs.knownDimensions(), parent = inputs.parentSize();
+        boolean width = Float.isNaN(known.width) && !Float.isNaN(style.containedWidth);
+        boolean height = Float.isNaN(known.height) && !Float.isNaN(style.containedHeight);
+        if (!width && !height) return inputs;
+        FloatRect padding = Resolve.resolveRectOrZero(style.getPadding(), parent.width);
+        FloatRect border = Resolve.resolveRectOrZero(style.getBorder(), parent.width);
+        float across = padding.left + padding.right + border.left + border.right;
+        float down = padding.top + padding.bottom + border.top + border.bottom;
+        FloatSize size = new FloatSize(Float.NaN, Float.NaN), min = size, max = size;
+        if (inputs.sizingMode() == SizingMode.INHERENT_SIZE) {
+            FloatSize edges = style.getBoxSizing() == BoxSizing.CONTENT_BOX ? new FloatSize(across, down) : new FloatSize(0f, 0f);
+            Float ratio = style.getAspectRatio();
+            size = maybeAdd(Resolve.maybeApplyAspectRatio(Resolve.maybeResolveSize(style.getSize(), parent), ratio), edges);
+            min = maybeAdd(Resolve.maybeResolveSize(style.getMinSize(), parent), edges);
+            max = maybeAdd(Resolve.maybeResolveSize(style.getMaxSize(), parent), edges);
+        }
+        float wide = known.width, tall = known.height;
+        // A size of its own stands, and is the layout's to clamp
+        if (width && Float.isNaN(size.width)) wide = TaffyMath.clamp(style.containedWidth + across, min.width, max.width);
+        if (height && Float.isNaN(size.height)) tall = TaffyMath.clamp(style.containedHeight + down, min.height, max.height);
+        boolean definite = inputs.heightIsDefinite() && Float.compare(tall, known.height) == 0;
+        return new LayoutInput(inputs.runMode(), inputs.sizingMode(), inputs.axis(), new FloatSize(wide, tall), parent,
+            inputs.availableSpace(), inputs.verticalMarginsAreCollapsible(), definite);
     }
 
     private boolean isGridItem(NodeId node) {

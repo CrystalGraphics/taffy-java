@@ -284,7 +284,7 @@ public class BlockComputer {
         );
     }
 
-    private static boolean establishesBfc(TaffyStyle style) {
+    static boolean establishesBfc(TaffyStyle style) {
         TaffyPoint<Overflow> overflow = style.getOverflow();
         AlignContent align = style.getAlignContent();
         return style.isFlowRoot() || overflow.x.isScrollContainer() || overflow.y.isScrollContainer()

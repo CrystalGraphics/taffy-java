@@ -389,6 +389,15 @@ with `FloatContext` (`src/compute/float.rs`) and `BlockContext`. New style field
 Not ported: `justify-self` on a block's children, block baselines, hoisting of out-of-flow boxes, and `find_content_slot`
 (line boxes beside floats).
 
+Where a block has floats beside it or in it, it is laid out uncached, since a cached answer places none; every other
+block is cached as usual (`TaffyTree.holdsFloats`, `BlockContext.hasFloats`). An uncached one drops its entries and is
+marked clean, so that a change in it still reaches its ancestors.
+
+## Size containment
+
+`TaffyStyle.containedWidth` and `containedHeight` give a box that content size on its axis when nothing else sizes it, as
+CSS's `contain: size` does. Asked for its width alone, it answers without its children.
+
 ## A wrapping column's intrinsic width
 
 A wrapping column asked for its min-content or max-content width wraps at its own definite height, as Chrome does, so

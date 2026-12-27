@@ -55,6 +55,9 @@ public final class TaffyStyle {
     /** CrystalGUI: {@code display: flow-root}, a block that keeps its floats and margins to itself. */
     public boolean flowRoot = false;
 
+    /** CrystalGUI: CSS size containment, the content size each axis has whatever is in it; NaN where it is not contained. */
+    public float containedWidth = Float.NaN, containedHeight = Float.NaN;
+
     /**
      * CrystalGUI: whether a {@code display: block} node is laid out as CSS has it, with floats, {@code clear} and
      * collapsing margins. Off, block layout is as it was before those.
@@ -504,6 +507,8 @@ public final class TaffyStyle {
         copy.floating = this.floating;
         copy.clear = this.clear;
         copy.flowRoot = this.flowRoot;
+        copy.containedWidth = this.containedWidth;
+        copy.containedHeight = this.containedHeight;
         copy.webLayout = this.webLayout;
         copy.boxSizing = this.boxSizing;
         copy.overflow = this.overflow.copy();
