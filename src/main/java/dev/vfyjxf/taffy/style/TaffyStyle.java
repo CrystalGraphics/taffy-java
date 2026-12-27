@@ -410,6 +410,12 @@ public final class TaffyStyle {
     public boolean gridRowsReversed;
 
     /**
+     * CrystalGUI: whether a box with no baseline of its own has one through its middle, as in {@code vertical-rl} and
+     * {@code vertical-lr} text, and not along its bottom.
+     */
+    public boolean centralBaseline;
+
+    /**
      * CrystalGUI: the names of each line of {@code grid-template-columns}, in order: one set before each track or
      * {@code repeat()}, and one after the last. Names inside a {@code repeat()} are the repetition's own.
      * Empty when no line is named.
@@ -521,6 +527,7 @@ public final class TaffyStyle {
         copy.gridTemplateAreaRows = this.gridTemplateAreaRows;
         copy.gridTemplateAreaColumns = this.gridTemplateAreaColumns;
         copy.gridRowsReversed = this.gridRowsReversed;
+        copy.centralBaseline = this.centralBaseline;
         copy.gridTemplateColumnNames = this.gridTemplateColumnNames;
         copy.gridTemplateRowNames = this.gridTemplateRowNames;
         copy.gridTemplateColumnsSubgrid = this.gridTemplateColumnsSubgrid;

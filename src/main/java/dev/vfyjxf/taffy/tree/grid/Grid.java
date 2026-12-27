@@ -403,7 +403,7 @@ public final class Grid {
                     NO_COLLAPSE);
                 boolean last = item.alignSelf == AlignItems.LAST_BASELINE;
                 float baseline = last ? output.lastBaselines().y : output.firstBaselines().y;
-                if (Float.isNaN(baseline)) baseline = output.size().height;
+                if (Float.isNaN(baseline)) baseline = synthesized(item, output.size().height);
                 // from the row's edge the group hangs from
                 baselines[i] = last
                     ? item.span(VERTICAL).extraEnd + Resolve.resolveLpaOrZero(item.style.getMargin().bottom, area.width)
@@ -661,9 +661,9 @@ public final class Grid {
         float y = top + within(area.height, height, align, inset.top, inset.bottom, margin.top, margin.bottom,
             item.baselineShim, absolute, bottomUp);
         float baseline = output.firstBaselines().y;
-        item.containerBaseline = y + (Float.isNaN(baseline) ? height : baseline);
+        item.containerBaseline = y + (Float.isNaN(baseline) ? synthesized(item, height) : baseline);
         float last = output.lastBaselines().y;
-        item.containerLastBaseline = y + (Float.isNaN(last) ? height : last);
+        item.containerLastBaseline = y + (Float.isNaN(last) ? synthesized(item, height) : last);
         if (style.getPosition() == TaffyPosition.RELATIVE) {
             boolean fromRight = Float.isNaN(inset.left) || rightToLeft && !Float.isNaN(inset.right);
             x += !fromRight ? inset.left : Float.isNaN(inset.right) ? 0f : -inset.right;
@@ -673,6 +673,11 @@ public final class Grid {
         tree.setUnroundedLayout(item.node, new Layout(item.order, new FloatPoint(x, y), new FloatSize(width, height),
             output.contentSize(), new FloatSize(style.getOverflow().y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f,
             style.getOverflow().x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f), border, padding, margin));
+    }
+
+    /** The baseline of a box with none of its own. */
+    private static float synthesized(GridItem item, float height) {
+        return item.style.centralBaseline ? height / 2f : height;
     }
 
     /** What each {@code auto} margin came to. */
