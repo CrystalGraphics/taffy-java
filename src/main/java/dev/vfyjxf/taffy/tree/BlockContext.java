@@ -84,6 +84,11 @@ final class BlockContext {
         return new FloatPoint(at.x - left, at.y - y);
     }
 
+    /** Takes in a float that a line of this block has placed at {@code y}, as high as it could go: its margin box. */
+    void placed(float y, float width, float height, boolean toRight) {
+        place(width, height, y, toRight ? TaffyFloat.RIGHT : TaffyFloat.LEFT, TaffyClear.NONE, false);
+    }
+
     FloatContext.Slot findSlot(float minY, float minHeight, float marginLeft, float marginRight, boolean rtl,
                                TaffyClear clear, int after) {
         FloatContext.Slot slot = floats.findSlot(minY + y, minHeight, contentLeft, contentRight, marginLeft, marginRight,

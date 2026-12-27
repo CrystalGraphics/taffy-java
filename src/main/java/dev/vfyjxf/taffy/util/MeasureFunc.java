@@ -58,4 +58,18 @@ public interface MeasureFunc {
      */
     default void floats(float[] bands) {
     }
+
+    /** CrystalGUI: whether there are floats in this content, which {@link #placedFloats} then has. */
+    default boolean holdsFloats() {
+        return false;
+    }
+
+    /**
+     * CrystalGUI: the floats that were placed when this was last measured after {@link #floats}, whose height then doesn't
+     * hold them: they are the formatting context's. Five numbers for each: its margin box's left, top, width and height,
+     * from the node's border box, and 1 for one on the right.
+     */
+    default float[] placedFloats() {
+        return new float[0];
+    }
 }

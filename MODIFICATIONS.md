@@ -459,7 +459,9 @@ from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `row
 
 In the web layout, a leaf whose `MeasureFunc.flowsRoundFloats` is in its block's formatting context, as CSS line
 boxes are, rather than beside its floats as a box. `BlockComputer` hands it the floats before measuring it
-(`MeasureFunc.floats`, from `FloatContext.bands`).
+(`MeasureFunc.floats`, from `FloatContext.bands`). The floats in its own lines are the formatting context's too:
+`MeasureFunc.holdsFloats` says there are some, and `placedFloats` where they went, so the node ends at its last line and what
+follows it is beside them.
 
 ## Percentage padding in a content-sized row
 

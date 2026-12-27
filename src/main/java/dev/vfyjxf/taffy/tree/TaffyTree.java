@@ -93,11 +93,18 @@ public class TaffyTree {
         return nodes.get(node.getId()).floatPass == floatPass;
     }
 
+    private boolean measuredFloats(long id) {
+        MeasureFunc measure = getMeasureFunc(NodeId.of(id));
+        return measure != null && measure.holdsFloats();
+    }
+
     /** Marks each box between a float and the box that starts its formatting context. */
     private void markFloats() {
         floatPass++;
         nodes.forEach((id, data) -> {
-            if (data.getStyle().getFloating() == TaffyFloat.NONE) return;
+            boolean within = measuredFloats(id);
+            if (within) data.floatPass = floatPass;
+            if (!within && data.getStyle().getFloating() == TaffyFloat.NONE) return;
             for (NodeId up = parents.get(id); up != null; up = parents.get(up.getId())) {
                 NodeData above = nodes.get(up.getId());
                 if (above == null || above.floatPass == floatPass) return;

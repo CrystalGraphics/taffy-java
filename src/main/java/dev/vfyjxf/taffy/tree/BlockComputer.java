@@ -604,6 +604,10 @@ public class BlockComputer {
                     containerOuterWidth - width - insetLeft);
                 if (item.lines != null) item.lines.floats(child.bands());
                 output = layOutItem(item, known, parentSize, stretchWidth, runMode, child);
+                if (item.lines != null && item.lines.holdsFloats()) {
+                    float[] placed = item.lines.placedFloats();
+                    for (int i = 0; i < placed.length; i += 5) child.placed(placed[i + 1], placed[i + 2], placed[i + 3], placed[i + 4] == 1f);
+                }
                 context.mergeAdjoining(child);
             } else {
                 output = layOutItem(item, known, parentSize, stretchWidth, runMode, null);
