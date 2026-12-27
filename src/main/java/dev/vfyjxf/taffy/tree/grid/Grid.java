@@ -389,7 +389,8 @@ public final class Grid {
             byRow.computeIfAbsent(key, row -> new ArrayList<>()).add(item);
         }
         if (byRow == null) return;
-        if (anySubgrids) shims = new HashMap<>();
+        // the columns' are already in it
+        if (anySubgrids) shims = new HashMap<>(shims);
         for (List<GridItem> row : byRow.values()) {
             float[] baselines = new float[row.size()];
             float lowest = Float.NEGATIVE_INFINITY;
@@ -420,6 +421,62 @@ public final class Grid {
             }
         }
         hand();
+    }
+
+    /**
+     * {@link #alignBaselines} along the columns, which only a vertical box has a baseline for: {@code justify-self:
+     * baseline} groups by the column line on its block-start side, {@code last baseline} by the one opposite.
+     */
+    private void alignColumnBaselines() {
+        if (columns.placed) {
+            for (GridItem item : items) item.columnShim = inheritedShims.getOrDefault(columnKey(item), 0f);
+            for (GridItem item : items) item.columnShimRight = atRight(item);
+            return;
+        }
+        Map<Integer, List<GridItem>> byColumn = null;
+        for (GridItem item : sharing(HORIZONTAL)) {
+            if (item.style.blockStartsRight == null || !item.justifyLast && item.justifySelf != AlignItems.BASELINE) continue;
+            if (byColumn == null) byColumn = new HashMap<>();
+            item.columnShimRight = atRight(item);
+            GridSpan span = item.span(HORIZONTAL);
+            int key = item.columnShimRight != rightToLeft ? -span.to : span.from;
+            byColumn.computeIfAbsent(key, column -> new ArrayList<>()).add(item);
+        }
+        if (byColumn == null) return;
+        if (anySubgrids) shims = new HashMap<>(shims);
+        for (List<GridItem> column : byColumn.values()) {
+            float[] baselines = new float[column.size()];
+            float furthest = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < baselines.length; i++) {
+                GridItem item = column.get(i);
+                item.columnShim = 0f;
+                FloatSize area = FloatSize.none();
+                float width = item.width(layout, area);
+                float own = item.justifyLast ? item.style.lastBlockBaseline : item.style.blockBaseline;
+                if (Float.isNaN(own)) own = width / 2f;
+                GridSpan span = item.span(HORIZONTAL);
+                boolean endSide = item.columnShimRight != rightToLeft;
+                LengthPercentageAuto margin = item.columnShimRight ? item.style.getMargin().right : item.style.getMargin().left;
+                baselines[i] = (endSide != span.flipped ? span.extraEnd : span.extraStart) + Resolve.resolveLpaOrZero(margin, 0f) + own;
+                furthest = Math.max(furthest, baselines[i]);
+            }
+            for (int i = 0; i < baselines.length; i++) {
+                GridItem item = column.get(i);
+                item.columnShim = furthest - baselines[i];
+                item.forget(HORIZONTAL);
+                if (anySubgrids) shims.put(columnKey(item), item.columnShim);
+            }
+        }
+        hand();
+    }
+
+    private static boolean atRight(GridItem item) {
+        return item.style.blockStartsRight != null && item.style.blockStartsRight != item.justifyLast;
+    }
+
+    /** Where a column's shim is kept among the rows', which go by the node's own id. */
+    private static long columnKey(GridItem item) {
+        return -item.node.getId() - 1;
     }
 
     private void afterColumns() {
@@ -454,6 +511,7 @@ public final class Grid {
 
         build();
         hand();
+        alignColumnBaselines();
         size(HORIZONTAL);
         if (Float.isNaN(columns.list.innerSize)) columns.list.innerSize = columns.list.total();
         afterColumns();
@@ -494,6 +552,7 @@ public final class Grid {
         boolean rowsAgain = rows.ownsTracks() && Float.isNaN(outer.height) && percentRows;
         if (rowsAgain) forget(VERTICAL);
         if (columnsAgain || columnsChanged) {
+            alignColumnBaselines();
             size(HORIZONTAL);
             afterColumns();
             if (!rowsAgain) rowsChanged = contributionsChanged(VERTICAL);
@@ -656,14 +715,24 @@ public final class Grid {
 
         if (item.justifySafe && width + fixed.left + fixed.right > area.width) justify = AlignItems.START;
         if (item.alignSafe && height + fixed.top + fixed.bottom > area.height) align = AlignItems.START;
+        // A vertical box's baselines are along this axis, so it falls back to its own block start and end
+        if ((item.justifyLast || item.justifySelf == AlignItems.BASELINE) && style.blockStartsRight != null) {
+            boolean atRight = style.blockStartsRight != item.justifyLast;
+            justify = atRight == rightToLeft ? AlignItems.START : AlignItems.END;
+        }
+        // What a column's baseline moved it by comes out of the area, from the side the group hangs from
+        if (!absolute && item.columnShim > 0f) {
+            if (!item.columnShimRight) left += item.columnShim;
+            area = new FloatSize(area.width - item.columnShim, area.height);
+        }
         float x = left + within(area.width, width, justify, inset.left, inset.right, margin.left, margin.right, 0f,
             absolute, rightToLeft);
         float y = top + within(area.height, height, align, inset.top, inset.bottom, margin.top, margin.bottom,
             item.baselineShim, absolute, bottomUp);
         float baseline = output.firstBaselines().y;
         item.containerBaseline = y + (Float.isNaN(baseline) ? synthesized(item, height) : baseline);
-        float last = output.lastBaselines().y;
-        item.containerLastBaseline = y + (Float.isNaN(last) ? synthesized(item, height) : last);
+        float below = output.lastBaselines().y;
+        item.containerLastBaseline = y + (Float.isNaN(below) ? synthesized(item, height) : below);
         if (style.getPosition() == TaffyPosition.RELATIVE) {
             boolean fromRight = Float.isNaN(inset.left) || rightToLeft && !Float.isNaN(inset.right);
             x += !fromRight ? inset.left : Float.isNaN(inset.right) ? 0f : -inset.right;

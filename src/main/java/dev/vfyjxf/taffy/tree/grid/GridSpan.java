@@ -26,6 +26,8 @@ final class GridSpan {
     /** The subgrid's own margin, border and padding at the item's edge, or half its gap's difference from its parent's. */
     float extraStart;
     float extraEnd;
+    /** Whether {@link #extraStart} is at the end of the shared tracks, as in a subgrid running the other way. */
+    boolean flipped;
 
     int size() {
         return Math.max(end - start, 0);
