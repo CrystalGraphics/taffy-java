@@ -250,6 +250,9 @@ Added to it, from CSS Grid 2, with Chromium's behaviour where the spec leaves ro
 - **Subgrids.** `TaffyStyle.gridTemplateRowsSubgrid` and `gridTemplateColumnsSubgrid` hold a `SubgridLineNames`, null for a
   grid with tracks of its own. A subgrid's items join the sizing of the grid that owns the tracks (`Grid.collect`), and
   the sized tracks are handed down in a `SubgridTracks` that `NodeData` keeps. A cached layout is dropped when they change.
+- **Track sizing by the spec, where upstream differs**: a track whose items ask for nothing has a growth limit of 0,
+  not an infinite one; `auto` counts as `max-content` when space goes past the limits; `fit-content()`'s argument does
+  not hold back what a minimum asks for.
 - **A rows-only subgrid with a keyword width and percentage columns** is as wide as its tracks came out, as in Chrome.
 - **`sizeContained`**: `contain: size` leaves a subgrid along rows no height, as Chrome does.
 - **`centralBaseline`**: a box with no baseline of its own has one through its middle, as in vertical text.
