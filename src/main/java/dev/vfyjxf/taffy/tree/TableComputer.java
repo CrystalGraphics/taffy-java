@@ -26,7 +26,7 @@ import java.util.List;
  * {@code layout/table/table_layout_algorithm.cc} and {@code table_layout_utils.cc} (BSD-3-Clause).
  *
  * <p>Rows, cells and row groups missing from the tree are supplied as CSS supplies them: a run of cells in a table gets
- * a row, and content that is no cell gets a cell. No cell spans columns or rows.</p>
+ * a row, and content that is no cell gets a cell.</p>
  */
 final class TableComputer {
 
@@ -42,6 +42,7 @@ final class TableComputer {
         final List<NodeId> nodes = new ArrayList<>(1);
         NodeId own;
         float contentHeight;
+        int column, span = 1, rowSpan = 1;
     }
 
     private static final class Row {
@@ -50,6 +51,8 @@ final class TableComputer {
         float height;
         float percent = Float.NaN;
         boolean constrained;
+        /** A cell that starts in it goes on into the next. */
+        boolean spanStarts;
     }
 
     private static final class Section {
@@ -65,6 +68,8 @@ final class TableComputer {
     private static final class Column {
         float min = Float.NaN, max = Float.NaN, percent = Float.NaN, percentExtra;
         boolean constrained;
+        /** Only cells over several columns cover it, and another of theirs has their width: it has none, and no spacing. */
+        boolean mergeable;
 
         boolean isFixed() {
             return constrained && Float.isNaN(percent) && !Float.isNaN(max);
@@ -96,17 +101,20 @@ final class TableComputer {
         float spacingY = table.collapse() ? 0f : table.spacingY();
 
         Grid grid = gather(node);
+        for (Section section : grid.sections) tabulate(section);
         if (table.collapse()) border = collapse(grid, style);
         else for (Section section : grid.sections) {
             for (Row row : section.rows) for (Cell cell : row.cells) share(cell, null);
         }
         edgeX = border.left + border.right + padding.left + padding.right;
         edgeY = border.top + border.bottom + padding.top + padding.bottom;
-        List<Column> columns = columns(grid, table.fixed(), parent);
+        List<Column> columns = columns(grid, table.fixed(), parent, spacingX);
+        int spaced = 0;
+        for (Column column : columns) if (!column.mergeable) spaced++;
 
         // A grid with no cells has no spacing either
         if (columns.isEmpty()) spacingX = spacingY = 0f;
-        float undistributable = edgeX + (columns.size() + 1) * spacingX;
+        float undistributable = edgeX + (spaced + 1) * spacingX;
         float gridMin = 0f, gridMax = 0f, percentEstimate = 0f, others = 0f, percentSum = 0f;
         for (Column column : columns) {
             float min = or(column.min, 0f), max = or(column.max, 0f);
@@ -160,12 +168,12 @@ final class TableComputer {
         else width = Math.max(width, gridMin);
         float assignable = Math.max(0f, width - undistributable);
 
-        float[] sizes = table.fixed() ? distributeFixed(assignable, columns) : distributeAuto(assignable, columns);
+        float[] sizes = table.fixed() ? distributeFixed(assignable, columns) : distributeAuto(assignable, columns, true);
         float[] offsets = new float[columns.size()];
         float at = 0f;
         for (int i = 0; i < sizes.length; i++) {
             offsets[i] = at;
-            at += sizes[i] + spacingX;
+            if (!columns.get(i).mergeable) at += sizes[i] + spacingX;
         }
         if (!columns.isEmpty() && !(at + edgeX + spacingX <= width + 0.01f)) width = at + edgeX + spacingX;
 
@@ -189,7 +197,7 @@ final class TableComputer {
         }
 
         for (Section section : grid.sections) {
-            rowHeights(section, sizes, spacingX, spacingY, gridInner);
+            rowHeights(section, columns, sizes, spacingX, spacingY, gridInner);
         }
 
         float cssHeight = inputs.knownDimensions().height;
@@ -216,7 +224,7 @@ final class TableComputer {
         FloatSize size = FloatSize.of(width, gridHeight + captionsHeight);
 
         if (inputs.runMode() == RunMode.PERFORM_LAYOUT) {
-            place(node, grid, width, size, border, padding, spacingX, spacingY, rowWidth, sizes, offsets, captionHeights, gridHeight);
+            place(node, grid, width, size, border, padding, spacingX, spacingY, rowWidth, columns, sizes, offsets, captionHeights, gridHeight);
         }
         return new LayoutOutput(size, size.copy(), new FloatPoint(Float.NaN, Float.NaN), CollapsibleMarginSet.ZERO,
                 CollapsibleMarginSet.ZERO, false);
@@ -347,11 +355,62 @@ final class TableComputer {
         return row;
     }
 
-    private static Cell cell(NodeId node) {
+    private Cell cell(NodeId node) {
         Cell cell = new Cell();
+        cell.span = Math.max(1, tree.getStyle(node).columnSpan);
+        cell.rowSpan = Math.max(1, tree.getStyle(node).rowSpan);
         cell.own = node;
         cell.nodes.add(node);
         return cell;
+    }
+
+    /** {@code ColspanCellTabulator}: each cell's first column, past those a cell of a row above still covers. */
+    private static void tabulate(Section section) {
+        List<int[]> open = new ArrayList<>(); // first column, columns, rows left
+        for (int r = 0; r < section.rows.size(); r++) {
+            Row row = section.rows.get(r);
+            int column = 0;
+            for (Cell cell : row.cells) {
+                for (int[] each : open) if (each[0] <= column && each[0] + each[1] > column) column = each[0] + each[1];
+                cell.column = column;
+                cell.rowSpan = Math.min(cell.rowSpan, section.rows.size() - r);
+                if (cell.rowSpan > 1) {
+                    row.spanStarts = true;
+                    open.add(new int[] {column, cell.span, cell.rowSpan});
+                }
+                column += cell.span;
+            }
+            open.removeIf(each -> --each[2] == 0);
+            open.sort((a, b) -> Integer.compare(a[0], b[0]));
+        }
+    }
+
+    /** How wide the columns {@code cell} covers are together, with the spacing between them. */
+    private static float width(Cell cell, List<Column> columns, float[] sizes, float spacing) {
+        float width = 0f;
+        boolean first = true;
+        for (int i = cell.column; i < Math.min(cell.column + cell.span, sizes.length); i++) {
+            if (columns.get(i).mergeable) continue;
+            width += first ? sizes[i] : sizes[i] + spacing;
+            first = false;
+        }
+        return width;
+    }
+
+    /** Where the leftmost of them starts. */
+    private static float start(Cell cell, List<Column> columns, float[] offsets) {
+        float x = Float.NaN;
+        for (int i = cell.column; i < Math.min(cell.column + cell.span, offsets.length); i++) {
+            if (!columns.get(i).mergeable && !(offsets[i] >= x)) x = offsets[i];
+        }
+        return or(x, 0f);
+    }
+
+    /** How tall the rows {@code cell} covers are together, from its own at {@code row}. */
+    private static float height(Section section, int row, Cell cell, float spacing) {
+        float height = section.rows.get(row).height;
+        for (int i = 1; i < cell.rowSpan; i++) height += spacing + section.rows.get(row + i).height;
+        return height;
     }
 
     // ---------------------------------------------------------------- collapsed borders
@@ -398,7 +457,7 @@ final class TableComputer {
         int rows = 0, columns = 0;
         for (Section section : grid.sections) {
             rows += section.rows.size();
-            for (Row row : section.rows) columns = Math.max(columns, row.cells.size());
+            for (Row row : section.rows) for (Cell cell : row.cells) columns = Math.max(columns, cell.column + 1);
         }
         if (rows == 0 || columns == 0) return FloatRect.zero();
         Lines lines = new Lines(rows, columns);
@@ -407,9 +466,8 @@ final class TableComputer {
             if (section.node != null) lines.merge(tree.getStyle(section.node), at, section.rows.size(), 0, columns);
             for (Row row : section.rows) {
                 if (row.node != null) lines.merge(tree.getStyle(row.node), at, 1, 0, columns);
-                for (int i = 0; i < row.cells.size(); i++) {
-                    NodeId own = row.cells.get(i).own;
-                    if (own != null) lines.merge(tree.getStyle(own), at, 1, i, 1);
+                for (Cell cell : row.cells) {
+                    if (cell.own != null) lines.merge(tree.getStyle(cell.own), at, cell.rowSpan, cell.column, Math.min(cell.span, columns - cell.column));
                 }
                 at++;
             }
@@ -417,18 +475,19 @@ final class TableComputer {
         int column = 0;
         for (NodeId node : grid.columnNodes) {
             List<NodeId> inner = tree.getChildren(node);
-            int span = Math.min(Math.max(1, inner.size()), columns - column);
-            lines.merge(tree.getStyle(node), 0, rows, column, span);
-            for (int i = 0; i < inner.size() && column + i < columns; i++) {
-                lines.merge(tree.getStyle(inner.get(i)), 0, rows, column + i, 1);
+            int next = column, end = Math.min(column + span(node), columns);
+            lines.merge(tree.getStyle(node), 0, rows, column, end - column);
+            for (NodeId col : inner) {
+                int covers = tree.getStyle(col).columnSpan;
+                for (int i = 0; i < covers && next < columns; i++) lines.merge(tree.getStyle(col), 0, rows, next++, 1);
             }
-            column += span;
+            column = end;
         }
         lines.merge(table, 0, rows, 0, columns);
         at = 0;
         for (Section section : grid.sections) {
             for (Row row : section.rows) {
-                for (int i = 0; i < row.cells.size(); i++) share(row.cells.get(i), lines.half(at, 1, i, 1));
+                for (Cell cell : row.cells) share(cell, lines.half(at, cell.rowSpan, cell.column, Math.min(cell.span, columns - cell.column)));
                 at++;
             }
         }
@@ -448,38 +507,70 @@ final class TableComputer {
 
     // ---------------------------------------------------------------- columns
 
+    /** How many columns a {@code col} or a group of them covers. */
+    private int span(NodeId node) {
+        List<NodeId> inner = tree.getChildren(node);
+        if (inner.isEmpty()) return Math.max(1, tree.getStyle(node).columnSpan);
+        int span = 0;
+        for (NodeId col : inner) span += Math.max(1, tree.getStyle(col).columnSpan);
+        return span;
+    }
+
     /** Each column's constraints: its {@code col}'s, then every cell's in it. */
-    private List<Column> columns(Grid grid, boolean fixed, FloatSize parent) {
+    private List<Column> columns(Grid grid, boolean fixed, FloatSize parent, float spacing) {
         List<Column> columns = new ArrayList<>();
         for (NodeId node : grid.columnNodes) {
             List<NodeId> inner = tree.getChildren(node);
-            if (inner.isEmpty()) columns.add(column(tree.getStyle(node), Float.NaN));
-            else for (NodeId col : inner) {
+            if (inner.isEmpty()) {
+                for (int i = 0; i < span(node); i++) columns.add(column(tree.getStyle(node), Float.NaN, fixed));
+            } else for (NodeId col : inner) {
                 float group = resolve(tree.getStyle(node).getSize().width, Float.NaN);
-                columns.add(column(tree.getStyle(col), fixed ? Float.NaN : group));
+                for (int i = 0; i < Math.max(1, tree.getStyle(col).columnSpan); i++) {
+                    columns.add(column(tree.getStyle(col), fixed ? Float.NaN : group, fixed));
+                }
             }
         }
         // Columns with no width and no cell take no part
         boolean first = true;
         List<Column> cells = new ArrayList<>();
+        List<Spanning> spanning = new ArrayList<>();
         for (Section section : grid.sections) {
             for (Row row : section.rows) {
-                for (int i = 0; i < row.cells.size(); i++) {
-                    while (cells.size() <= i) cells.add(new Column());
-                    if (!fixed || first) encompass(cells.get(i), constraint(row.cells.get(i), fixed));
+                for (Cell cell : row.cells) {
+                    while (cells.size() < cell.column + (fixed ? cell.span : 1)) cells.add(new Column());
+                    if (fixed && !first) continue;
+                    if (cell.span == 1) encompass(cells.get(cell.column), constraint(cell, fixed));
+                    else spanning.add(new Spanning(cell.column, cell.span, constraint(cell, fixed)));
                 }
                 first = false;
             }
         }
         while (columns.size() > cells.size()) {
-            Column last = columns.get(columns.size() - 1);
-            if (fixed || or(last.max, 0f) != 0f || last.percent > 0f) break;
+            if (!columns.get(columns.size() - 1).mergeable) break;
             columns.remove(columns.size() - 1);
         }
+        while (columns.size() < cells.size()) {
+            Column made = new Column();
+            made.mergeable = !fixed;
+            columns.add(made);
+        }
+        // One column of those a cell covers has to have its width
+        for (Spanning each : spanning) columns.get(each.column).mergeable = false;
         for (int i = 0; i < cells.size(); i++) {
-            if (i == columns.size()) columns.add(new Column());
             Column column = columns.get(i), cell = cells.get(i);
-            if (!(column.constrained && fixed) && !Float.isNaN(cell.max)) merge(column, cell);
+            if (Float.isNaN(cell.max)) continue;
+            column.mergeable = false;
+            if (!(column.constrained && fixed)) merge(column, cell);
+        }
+        spanning.sort((a, b) -> a.span != b.span ? Integer.compare(a.span, b.span) : Integer.compare(a.column, b.column));
+        for (Spanning each : spanning) {
+            List<Column> covered = new ArrayList<>();
+            for (int i = each.column; i < Math.min(each.column + each.span, columns.size()); i++) {
+                if (!columns.get(i).mergeable) covered.add(columns.get(i));
+            }
+            float between = (covered.size() - 1) * spacing;
+            if (fixed) spanFixed(each.wants, covered, between);
+            else spanAuto(each.wants, covered, between);
         }
         float total = 0f;
         for (Column column : columns) {
@@ -496,7 +587,59 @@ final class TableComputer {
         return columns;
     }
 
-    private static Column column(TaffyStyle style, float fallback) {
+    /** A cell over several columns, and what it wants of them together. */
+    private record Spanning(int column, int span, Column wants) {}
+
+    /** {@code DistributeColspanCellToColumnsAuto}. */
+    private static void spanAuto(Column wants, List<Column> columns, float between) {
+        float min = Math.max(0f, wants.min - between), max = Math.max(0f, wants.max - between);
+        for (Column column : columns) {
+            column.min = or(column.min, 0f);
+            column.max = or(column.max, 0f);
+        }
+        if (!Float.isNaN(wants.percent)) {
+            float percents = 0f, others = 0f;
+            int open = 0;
+            for (Column column : columns) {
+                if (!Float.isNaN(column.percent)) percents += column.percent;
+                else {
+                    open++;
+                    others += column.max;
+                }
+            }
+            float surplus = wants.percent - percents;
+            if (surplus > 0f && open > 0) {
+                for (Column column : columns) if (Float.isNaN(column.percent)) column.percent = share(surplus, column.max, others, open);
+            }
+        }
+        float[] sizes = distributeAuto(min, columns, wants.constrained);
+        for (int i = 0; i < sizes.length; i++) columns.get(i).min = Math.max(columns.get(i).min, sizes[i]);
+        sizes = distributeAuto(max, columns, wants.constrained);
+        for (int i = 0; i < sizes.length; i++) {
+            Column column = columns.get(i);
+            column.max = Math.max(Math.max(column.min, column.max), sizes[i]);
+        }
+    }
+
+    /** {@code DistributeColspanCellToColumnsFixed}: an even share each. */
+    private static void spanFixed(Column wants, List<Column> columns, float between) {
+        int count = columns.size();
+        float min = wants.constrained ? Math.max(0f, wants.min - between) / count : 0f;
+        float max = Math.max(0f, wants.max - between) / count;
+        for (Column column : columns) {
+            if (Float.isNaN(column.min)) {
+                column.constrained |= wants.constrained;
+                column.min = min;
+            }
+            if (Float.isNaN(column.max)) {
+                column.constrained |= wants.constrained;
+                column.max = max;
+            }
+            if (Float.isNaN(column.percent) && !column.constrained && !Float.isNaN(wants.percent)) column.percent = wants.percent / count;
+        }
+    }
+
+    private static Column column(TaffyStyle style, float fallback, boolean fixed) {
         Column column = new Column();
         TaffyDimension width = style.getSize().width;
         float min = resolve(style.getMinSize().width, Float.NaN);
@@ -506,6 +649,7 @@ final class TableComputer {
         column.min = or(min, 0f);
         column.max = size;
         column.constrained = !Float.isNaN(size);
+        column.mergeable = !fixed && or(size, 0f) == 0f && !(column.percent > 0f);
         return column;
     }
 
@@ -582,8 +726,12 @@ final class TableComputer {
         column.constrained |= cell.constrained;
     }
 
-    /** {@code DistributeInlineSizeToComputedInlineSizeAuto}. */
-    private static float[] distributeAuto(float target, List<Column> columns) {
+    /**
+     * {@code DistributeInlineSizeToComputedInlineSizeAuto}.
+     *
+     * @param constrained whether columns with a width of their own grow past it where no other can
+     */
+    private static float[] distributeAuto(float target, List<Column> columns, boolean constrained) {
         int count = columns.size();
         float[] sizes = new float[count];
         if (count == 0) return sizes;
@@ -591,6 +739,7 @@ final class TableComputer {
         float percentTotal = 0f, autoMax = 0f, fixedMax = 0f;
         int percents = 0, fixeds = 0, autos = 0;
         for (Column column : columns) {
+            if (column.mergeable) continue;
             if (!Float.isNaN(column.percent)) {
                 percents++;
                 percentTotal += column.percent;
@@ -620,6 +769,7 @@ final class TableComputer {
         while (start < 4 && guess[start] < target) start++;
         for (int i = 0; i < count; i++) {
             Column column = columns.get(i);
+            if (column.mergeable) continue;
             boolean percent = !Float.isNaN(column.percent);
             sizes[i] = switch (start) {
                 case 0 -> column.min;
@@ -635,9 +785,10 @@ final class TableComputer {
                         yield percent ? column.percentOf(target) : column.constrained ? column.max
                                 : column.max + share(over, column.max, autoMax, autos);
                     }
-                    if (fixeds > 0) {
+                    if (fixeds > 0 && constrained) {
                         yield percent ? column.percentOf(target) : column.max + share(over, column.max, fixedMax, fixeds);
                     }
+                    if (!percent) yield column.max;
                     yield column.percentOf(target) + share(over, column.percent, percentTotal, percents);
                 }
             };
@@ -710,9 +861,11 @@ final class TableComputer {
 
     // ---------------------------------------------------------------- rows
 
-    private void rowHeights(Section section, float[] sizes, float spacingX, float spacingY, float tableWidth) {
+    private void rowHeights(Section section, List<Column> columns, float[] sizes, float spacingX, float spacingY, float tableWidth) {
         float total = 0f;
-        for (Row row : section.rows) {
+        List<Tall> spanning = new ArrayList<>();
+        for (int r = 0; r < section.rows.size(); r++) {
+            Row row = section.rows.get(r);
             float height = 0f;
             TaffyStyle style = row.node == null ? null : tree.getStyle(row.node);
             if (style != null) {
@@ -723,13 +876,22 @@ final class TableComputer {
             }
             for (int i = 0; i < row.cells.size(); i++) {
                 Cell cell = row.cells.get(i);
-                float content = 0f;
+                float content = 0f, width = width(cell, columns, sizes, spacingX);
                 for (NodeId node : cell.nodes) {
-                    content += measure(node, FloatSize.of(node.equals(cell.own) ? sizes[i] : filled(node, sizes[i]), Float.NaN),
-                            FloatSize.of(sizes[i], Float.NaN), AvailableSpace.definite(sizes[i]), AvailableSpace.maxContent(),
+                    content += measure(node, FloatSize.of(node.equals(cell.own) ? width : filled(node, width), Float.NaN),
+                            FloatSize.of(width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
                             sizing(cell, node)).height;
                 }
                 cell.contentHeight = content;
+                if (cell.rowSpan > 1) {
+                    TaffyStyle of = tree.getStyle(cell.own);
+                    if (of.getSize().height.isLength()) {
+                        float edges = verticalEdges(of, tableWidth), css = of.getSize().height.getValue();
+                        content = Math.max(content, of.getBoxSizing() == BoxSizing.CONTENT_BOX ? css + edges : Math.max(css, edges));
+                    }
+                    spanning.add(new Tall(r, cell.rowSpan, content));
+                    continue;
+                }
                 height = Math.max(height, content);
                 if (cell.own == null) continue;
                 TaffyStyle of = tree.getStyle(cell.own);
@@ -745,21 +907,45 @@ final class TableComputer {
                 }
             }
             row.height = height;
-            total += height;
         }
+        spanning.sort(Tall::inOrder);
+        for (Tall each : spanning) {
+            distributeToRows(section.rows.subList(each.row, each.row + each.rows), each.height, spacingY, Float.NaN, true);
+        }
+        for (Row row : section.rows) total += row.height;
         total += Math.max(0, section.rows.size() - 1) * spacingY;
         if (section.node != null) {
             TaffyDimension own = tree.getStyle(section.node).getSize().height;
             if (own.isLength() && own.getValue() > total) {
-                distributeToRows(section.rows, own.getValue(), spacingY, own.getValue());
+                distributeToRows(section.rows, own.getValue(), spacingY, own.getValue(), false);
                 total = own.getValue();
             }
         }
         section.height = total;
     }
 
-    /** {@code DistributeExcessBlockSizeToRows}, without rowspans. */
-    private static void distributeToRows(List<Row> rows, float wanted, float spacing, float percentBasis) {
+    /** A cell over several rows, and the height it wants of them together. */
+    private record Tall(int row, int rows, float height) {
+
+        /** Blink's order: the one inside another first, and the taller of two over the same rows. */
+        static int inOrder(Tall a, Tall b) {
+            if (a.row == b.row && a.rows == b.rows) return Float.compare(b.height, a.height);
+            if (a.within(b)) return -1;
+            if (b.within(a)) return 1;
+            return Integer.compare(a.row, b.row);
+        }
+
+        private boolean within(Tall other) {
+            return row >= other.row && row + rows <= other.row + other.rows;
+        }
+    }
+
+    /**
+     * {@code DistributeExcessBlockSizeToRows}.
+     *
+     * @param spanning whether it is for a cell over all of {@code rows}
+     */
+    private static void distributeToRows(List<Row> rows, float wanted, float spacing, float percentBasis, boolean spanning) {
         if (rows.isEmpty()) return;
         List<Row> percentShort = new ArrayList<>(), open = new ArrayList<>(), empty = new ArrayList<>(),
                 emptyOpen = new ArrayList<>(), full = new ArrayList<>();
@@ -801,11 +987,23 @@ final class TableComputer {
             spare -= give;
             if (spare <= 0.01f) return;
         }
+        if (spanning) {
+            List<Row> starts = new ArrayList<>();
+            for (Row row : rows.subList(1, rows.size())) if (row.spanStarts) starts.add(row);
+            if (!starts.isEmpty()) {
+                for (Row row : starts) row.height += spare / starts.size();
+                return;
+            }
+        }
         if (!open.isEmpty()) {
             for (Row row : open) row.height += spare * row.height / openHeight;
             return;
         }
-        if (!empty.isEmpty() && (empty.size() == rows.size() || empty.size() + constrainedFull == rows.size())) {
+        if (spanning && empty.size() == rows.size()) {
+            rows.get(rows.size() - 1).height += spare;
+            return;
+        }
+        if (!spanning && !empty.isEmpty() && (empty.size() == rows.size() || empty.size() + constrainedFull == rows.size())) {
             List<Row> grow = emptyOpen.isEmpty() ? empty : emptyOpen;
             for (Row row : grow) row.height = spare / grow.size();
             return;
@@ -855,14 +1053,14 @@ final class TableComputer {
             }
         }
         for (Section section : sections) {
-            if (section.redistribute) distributeToRows(section.rows, section.height, spacing, section.height);
+            if (section.redistribute) distributeToRows(section.rows, section.height, spacing, section.height, false);
         }
     }
 
     // ---------------------------------------------------------------- placing
 
     private void place(NodeId table, Grid grid, float width, FloatSize size, FloatRect border, FloatRect padding, float spacingX,
-                       float spacingY, float rowWidth, float[] sizes, float[] offsets, float[] captionHeights,
+                       float spacingY, float rowWidth, List<Column> columns, float[] sizes, float[] offsets, float[] captionHeights,
                        float gridHeight) {
         int order = 0;
         float top = 0f;
@@ -875,21 +1073,23 @@ final class TableComputer {
         float rowsTop = y;
         for (Section section : grid.sections) {
             float sectionY = 0f;
-            for (Row row : section.rows) {
+            for (int r = 0; r < section.rows.size(); r++) {
+                Row row = section.rows.get(r);
                 float rowX = section.node == null ? left : 0f;
                 float rowY = section.node == null ? y + sectionY : sectionY;
                 for (int i = 0; i < row.cells.size(); i++) {
                     Cell cell = row.cells.get(i);
-                    float x = (row.node == null ? rowX : 0f) + offsets[i];
+                    float x = (row.node == null ? rowX : 0f) + start(cell, columns, offsets);
+                    float cellWidth = width(cell, columns, sizes, spacingX);
                     float cellY = row.node == null ? rowY : 0f;
                     float stacked = 0f;
                     for (NodeId node : cell.nodes) {
                         // A real cell fills its row; content with no cell of its own keeps its height
-                        float height = node.equals(cell.own) ? row.height : cell.contentHeight;
-                        FloatSize known = node.equals(cell.own) ? FloatSize.of(sizes[i], height)
-                                : FloatSize.of(filled(node, sizes[i]), Float.NaN);
+                        float height = node.equals(cell.own) ? height(section, r, cell, spacingY) : cell.contentHeight;
+                        FloatSize known = node.equals(cell.own) ? FloatSize.of(cellWidth, height)
+                                : FloatSize.of(filled(node, cellWidth), Float.NaN);
                         // Content with no cell of its own has no height to take a percentage of
-                        FloatSize within = FloatSize.of(sizes[i], node.equals(cell.own) ? height : Float.NaN);
+                        FloatSize within = FloatSize.of(cellWidth, node.equals(cell.own) ? height : Float.NaN);
                         stacked += put(node, order++, x, cellY + stacked, known, within).height;
                     }
                 }
@@ -903,20 +1103,25 @@ final class TableComputer {
         int column = 0;
         for (NodeId node : grid.columnNodes) {
             List<NodeId> inner = tree.getChildren(node);
-            int span = Math.max(1, inner.size());
+            int span = span(node);
             float x = column < offsets.length ? offsets[column] : 0f;
             int end = Math.min(column + span, sizes.length) - 1;
             float right = x;
-            for (int at = column; at <= end; at++) {
-                x = Math.min(x, offsets[at]);
-                right = Math.max(right, offsets[at] + sizes[at]);
+            for (int i = column; i <= end; i++) {
+                x = Math.min(x, offsets[i]);
+                right = Math.max(right, offsets[i] + sizes[i]);
             }
             float spanned = right - x;
             set(node, order++, left + x, rowsTop, FloatSize.of(spanned, columnsHeight));
-            for (int i = 0; i < inner.size(); i++) {
-                int at = column + i;
+            int at = column;
+            for (NodeId col : inner) {
+                Cell covers = new Cell();
+                covers.column = at;
+                covers.span = Math.max(1, tree.getStyle(col).columnSpan);
                 boolean has = at < sizes.length;
-                set(inner.get(i), order++, has ? offsets[at] - x : 0f, 0f, FloatSize.of(has ? sizes[at] : 0f, columnsHeight));
+                set(col, order++, has ? start(covers, columns, offsets) - x : 0f, 0f,
+                        FloatSize.of(has ? width(covers, columns, sizes, spacingX) : 0f, columnsHeight));
+                at += covers.span;
             }
             column += span;
         }

@@ -439,7 +439,7 @@ and direction (`AlignContent.physical`), and into start on an axis that doesn't 
 CSS table layout, which upstream Taffy has none of, in the web layout only: `TaffyStyle.table` (a `TableStyle`) says a
 node's part, `tree/TableComputer` lays out a table and everything in it, and `LayoutComputer` sends a table there.
 `BlockComputer` shrinks a table part that no table computes, and does not stretch a replaced item. The computer is ported
-from Chromium's `layout/table/` (BSD-3-Clause). It does not span columns or rows. Under
+from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `rowSpan` say what a cell covers. Under
 `border-collapse: collapse` each grid line takes the widest border on it and a cell is laid out with half of each
 (`TaffyStyle.collapsedBorder`); only widths are resolved, not which style wins, so painting still draws each box's own.
 
