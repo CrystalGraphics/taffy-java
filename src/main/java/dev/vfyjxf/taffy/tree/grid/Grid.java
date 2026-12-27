@@ -791,23 +791,30 @@ public final class Grid {
         return size;
     }
 
+    /** Written into the arrays the last layout made, while the grid has as many tracks as it had. */
     private TaffyTree.GridTracks trackLines() {
-        float[][] across = lines(columns.list), down = lines(rows.list);
-        return new TaffyTree.GridTracks(across[0], across[1], down[0], down[1], columns.counts.before,
-            columns.template.count, rows.counts.before, rows.template.count);
+        TaffyTree.GridTracks out = tree.gridTracks(node);
+        int across = columns.list.tracks.length / 2, down = rows.list.tracks.length / 2;
+        if (out == null || out.columnSize().length != across || out.rowSize().length != down
+            || out.columnsBefore() != columns.counts.before || out.columnsTemplate() != columns.template.count
+            || out.rowsBefore() != rows.counts.before || out.rowsTemplate() != rows.template.count) {
+            out = new TaffyTree.GridTracks(new float[across], new float[across], new float[down], new float[down],
+                columns.counts.before, columns.template.count, rows.counts.before, rows.template.count);
+        }
+        lines(columns.list, out.columnStart(), out.columnSize());
+        lines(rows.list, out.rowStart(), out.rowSize());
+        return out;
     }
 
     /** Each track's left or top and its size, from the left or the top whichever way the axis runs. */
-    private static float[][] lines(TrackList list) {
-        int size = list.tracks.length / 2;
-        float[][] out = new float[2][size];
+    private static void lines(TrackList list, float[] starts, float[] sizes) {
+        int size = starts.length;
         boolean reversed = list.physical(1f) < list.physical(0f);
         for (int i = 0; i < size; i++) {
             GridTrack track = list.tracks[2 * i + 1];
             int at = reversed ? size - 1 - i : i;
-            out[0][at] = list.physical(reversed ? track.position + track.baseSize : track.position);
-            out[1][at] = track.baseSize;
+            starts[at] = list.physical(reversed ? track.position + track.baseSize : track.position);
+            sizes[at] = track.baseSize;
         }
-        return out;
     }
 }

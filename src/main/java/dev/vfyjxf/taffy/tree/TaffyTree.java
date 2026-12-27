@@ -32,13 +32,15 @@ public class TaffyTree {
     private final Long2ObjectOpenHashMap<NodeData> nodes;
 
     // CrystalGUI: the track lines of the grids a host watches, for the rules drawn between tracks
-    private final Set<Long> watchedTracks = new HashSet<>();
-    private final Map<Long, GridTracks> gridTracks = new HashMap<>();
+    private final Long2ObjectOpenHashMap<Boolean> watchedTracks = new Long2ObjectOpenHashMap<>();
+    private final Long2ObjectOpenHashMap<GridTracks> gridTracks = new Long2ObjectOpenHashMap<>();
 
     /**
      * A grid's tracks as last laid out: each track's start and size along each axis, in the grid's own pixels. Along
      * each axis, {@code Before} is how many implicit tracks come before the explicit grid, and {@code Template} how
      * many the template writes out, its {@code repeat()}s counted.
+     *
+     * <p>One is kept per watched grid and its arrays are written again at each layout, so copy what must outlast one.</p>
      */
     public record GridTracks(float[] columnStart, float[] columnSize, float[] rowStart, float[] rowSize,
                              int columnsBefore, int columnsTemplate, int rowsBefore, int rowsTemplate) {
@@ -46,7 +48,7 @@ public class TaffyTree {
 
     /** Asks for {@code node}'s tracks each time it is laid out (a grid only); false stops. */
     public void watchTracks(NodeId node, boolean on) {
-        if (on) watchedTracks.add(node.getId());
+        if (on) watchedTracks.put(node.getId(), Boolean.TRUE);
         else {
             watchedTracks.remove(node.getId());
             gridTracks.remove(node.getId());
@@ -59,7 +61,7 @@ public class TaffyTree {
     }
 
     boolean watchingTracks(NodeId node) {
-        return !watchedTracks.isEmpty() && watchedTracks.contains(node.getId());
+        return !watchedTracks.isEmpty() && watchedTracks.containsKey(node.getId());
     }
 
     public void setGridTracks(NodeId node, GridTracks tracks) {
