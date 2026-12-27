@@ -68,7 +68,7 @@ public final class Grid {
     private final NodeId node;
     private final TaffyStyle style;
     private final LayoutInput inputs;
-    private final boolean rightToLeft;
+    private final boolean rightToLeft, bottomUp;
     private final Map<Long, Float> inheritedShims;
 
     private final FloatRect padding;
@@ -105,6 +105,7 @@ public final class Grid {
         this.style = tree.getStyle(node);
         this.inputs = inputs;
         this.rightToLeft = layout.resolveDirection(node) == TaffyDirection.RTL;
+        this.bottomUp = style.gridRowsReversed;
         this.inheritedShims = shared == null ? Map.of() : shared.baselineShims;
 
         FloatSize parent = inputs.parentSize();
@@ -163,8 +164,10 @@ public final class Grid {
         SubgridLineNames own = across ? style.gridTemplateColumnsSubgrid : style.gridTemplateRowsSubgrid;
         if (own != null && inherited != null) axis.inherited = inherited;
         FloatRect margin = Resolve.resolveRectLpaOrZero(style.getMargin(), inputs.parentSize().width);
-        axis.edgeStart = across ? rightToLeft ? margin.right + inset.right : margin.left + inset.left : margin.top + inset.top;
-        axis.edgeEnd = across ? rightToLeft ? margin.left + inset.left : margin.right + inset.right : margin.bottom + inset.bottom;
+        axis.edgeStart = across ? rightToLeft ? margin.right + inset.right : margin.left + inset.left
+            : bottomUp ? margin.bottom + inset.bottom : margin.top + inset.top;
+        axis.edgeEnd = across ? rightToLeft ? margin.left + inset.left : margin.right + inset.right
+            : bottomUp ? margin.top + inset.top : margin.bottom + inset.bottom;
         return axis;
     }
 
@@ -185,7 +188,7 @@ public final class Grid {
             GridAxis along = grid.axis(axis);
             along.owner = parent.axis(axis);
             along.self = item;
-            along.opposite = axis == HORIZONTAL && grid.rightToLeft != parent.rightToLeft;
+            along.opposite = axis == HORIZONTAL ? grid.rightToLeft != parent.rightToLeft : grid.bottomUp != parent.bottomUp;
         }
         grid.build();
         return grid;
@@ -246,7 +249,6 @@ public final class Grid {
         Placement wanted = names.resolve(axis.axis, placement);
         if (subgrid != null && item.style.getDisplay() == TaffyDisplay.GRID) {
             item.span(axis.axis).subgrid = true;
-            if (!wanted.hasSpan()) wanted.automaticSpan = subgrid.automaticSpan();
         }
         if (axis.inherited != null && !wanted.isDefinite()) wanted.clampTo(axis.inherited.span);
         return wanted;
@@ -347,7 +349,7 @@ public final class Grid {
     private SubgridTracks handed(GridItem item, Map<Long, Float> shims) {
         boolean opposite = rightToLeft != (layout.resolveDirection(item.node) == TaffyDirection.RTL);
         return new SubgridTracks(item.span(HORIZONTAL).subgrid ? columns.hand(names, item, opposite) : null,
-            item.span(VERTICAL).subgrid ? rows.hand(names, item, false) : null, shims);
+            item.span(VERTICAL).subgrid ? rows.hand(names, item, bottomUp != tree.getStyle(item.node).gridRowsReversed) : null, shims);
     }
 
     /** Sizes the columns of each subgrid that shares only rows, whose items need their widths before those are sized. */
@@ -555,7 +557,12 @@ public final class Grid {
             columns.list.origin(rightToLeft ? size.width - inset.right - firstTrack(columns) : inset.left + firstTrack(columns),
                 rightToLeft);
         }
-        rows.list.origin(rows.placed ? inset.top - rows.edgeStart : inset.top + firstTrack(rows), false);
+        if (rows.placed) {
+            float margin = rows.edgeStart - (bottomUp ? inset.bottom : inset.top);
+            rows.list.origin(bottomUp ? size.height + margin : -margin, bottomUp);
+        } else {
+            rows.list.origin(bottomUp ? size.height - inset.bottom - firstTrack(rows) : inset.top + firstTrack(rows), bottomUp);
+        }
     }
 
     private static AlignItems alignment(AlignItems alignment, boolean sized) {
@@ -567,7 +574,8 @@ public final class Grid {
         GridSpan across = item.span(HORIZONTAL), down = item.span(VERTICAL);
         FloatSize area = new FloatSize(across.list.extent(across), down.list.extent(down));
         float start = across.list.physical(across.list.tracks[across.from + 1].position);
-        place(item, rightToLeft ? start - area.width : start, down.list.physical(down.list.tracks[down.from + 1].position), area, false);
+        float top = down.list.physical(down.list.tracks[down.from + 1].position);
+        place(item, rightToLeft ? start - area.width : start, bottomUp ? top - area.height : top, area, false);
     }
 
     private void place(GridItem item, float left, float top, FloatSize area, boolean absolute) {
@@ -651,7 +659,7 @@ public final class Grid {
         float x = left + within(area.width, width, justify, inset.left, inset.right, margin.left, margin.right, 0f,
             absolute, rightToLeft);
         float y = top + within(area.height, height, align, inset.top, inset.bottom, margin.top, margin.bottom,
-            item.baselineShim, absolute, false);
+            item.baselineShim, absolute, bottomUp);
         float baseline = output.firstBaselines().y;
         item.containerBaseline = y + (Float.isNaN(baseline) ? height : baseline);
         float last = output.lastBaselines().y;
@@ -727,10 +735,11 @@ public final class Grid {
         float right = size.width - border.right - (rightToLeft ? 0f : scrollbarWidth);
         float start = edge(columns, across.absoluteStart(), true, rightToLeft ? right : left);
         float end = edge(columns, across.absoluteEnd(), false, rightToLeft ? left : right);
-        float top = edge(rows, down.absoluteStart(), true, border.top);
-        float bottom = edge(rows, down.absoluteEnd(), false, size.height - border.bottom - scrollbarHeight);
-        return new FloatRect(rightToLeft ? Math.min(start, end) : start, rightToLeft ? start : Math.max(start, end), top,
-            Math.max(top, bottom));
+        float above = border.top, below = size.height - border.bottom - scrollbarHeight;
+        float top = edge(rows, down.absoluteStart(), true, bottomUp ? below : above);
+        float bottom = edge(rows, down.absoluteEnd(), false, bottomUp ? above : below);
+        return new FloatRect(rightToLeft ? Math.min(start, end) : start, rightToLeft ? start : Math.max(start, end),
+            bottomUp ? Math.min(top, bottom) : top, bottomUp ? top : Math.max(top, bottom));
     }
 
     private static float edge(GridAxis axis, int line, boolean start, float otherwise) {

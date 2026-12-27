@@ -52,6 +52,8 @@ final class GridNames {
     GridNames(TaffyStyle style, List<GridTemplateComponent> columnTracks, int columnRepeats,
               List<GridTemplateComponent> rowTracks, int rowRepeats, SubgridAxis inColumns, SubgridAxis inRows) {
         int lastColumn = inColumns == null ? Integer.MAX_VALUE : inColumns.span, lastRow = inRows == null ? Integer.MAX_VALUE : inRows.span;
+        columns.areaTracks = style.gridTemplateAreaColumns;
+        rows.areaTracks = style.gridTemplateAreaRows;
         for (GridTemplateArea area : style.gridTemplateAreas) {
             columns.area(area.getName(), Math.min(area.getColumnStart() - 1, lastColumn), Math.min(area.getColumnEnd() - 1, lastColumn));
             rows.area(area.getName(), Math.min(area.getRowStart() - 1, lastRow), Math.min(area.getRowEnd() - 1, lastRow));

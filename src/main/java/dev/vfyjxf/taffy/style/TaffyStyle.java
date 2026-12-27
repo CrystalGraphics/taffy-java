@@ -403,6 +403,12 @@ public final class TaffyStyle {
      */
     public List<GridTemplateArea> gridTemplateAreas = new ArrayList<>();
 
+    /** CrystalGUI: how many rows and columns {@code grid-template-areas} draws, its empty cells' too. */
+    public int gridTemplateAreaRows, gridTemplateAreaColumns;
+
+    /** CrystalGUI: whether a grid's rows run from the bottom up, as a right-to-left vertical subgrid's do. */
+    public boolean gridRowsReversed;
+
     /**
      * CrystalGUI: the names of each line of {@code grid-template-columns}, in order: one set before each track or
      * {@code repeat()}, and one after the last. Names inside a {@code repeat()} are the repetition's own.
@@ -512,6 +518,9 @@ public final class TaffyStyle {
         copy.gridAutoColumns = new ArrayList<>(this.gridAutoColumns);
         copy.gridAutoFlow = this.gridAutoFlow;
         copy.gridTemplateAreas = new ArrayList<>(this.gridTemplateAreas);
+        copy.gridTemplateAreaRows = this.gridTemplateAreaRows;
+        copy.gridTemplateAreaColumns = this.gridTemplateAreaColumns;
+        copy.gridRowsReversed = this.gridRowsReversed;
         copy.gridTemplateColumnNames = this.gridTemplateColumnNames;
         copy.gridTemplateRowNames = this.gridTemplateRowNames;
         copy.gridTemplateColumnsSubgrid = this.gridTemplateColumnsSubgrid;
