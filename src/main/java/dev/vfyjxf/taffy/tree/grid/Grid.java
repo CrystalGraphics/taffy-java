@@ -712,6 +712,12 @@ public final class Grid {
         LayoutOutput output = layout.performChildLayout(item.node, both, area, space, SizingMode.INHERENT_SIZE, NO_COLLAPSE);
         width = Float.isNaN(both.width) ? TaffyMath.clamp(output.size().width, min.width, max.width) : both.width;
         height = Float.isNaN(both.height) ? TaffyMath.clamp(output.size().height, min.height, max.height) : both.height;
+        // As Chrome: a subgrid along rows alone, as wide as a keyword says, resolves percentage columns against that
+        // width and is then as wide as the tracks came out
+        if (!absolute && keywordWidth && !widthStyle.isStretch() && item.span(VERTICAL).subgrid
+            && !item.span(HORIZONTAL).subgrid && item.grid.columns.list.usesPercentage()) {
+            width = TaffyMath.clamp(item.grid.columns.list.total() + item.grid.inset.horizontalAxisSum(), min.width, max.width);
+        }
 
         if (item.justifySafe && width + fixed.left + fixed.right > area.width) justify = AlignItems.START;
         if (item.alignSafe && height + fixed.top + fixed.bottom > area.height) align = AlignItems.START;
