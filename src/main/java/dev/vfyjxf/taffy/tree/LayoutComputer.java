@@ -365,7 +365,8 @@ public class LayoutComputer {
     private LayoutOutput computeContainerLayout(NodeId node, LayoutInput inputs, TaffyStyle style, BlockContext context) {
         return switch (style.getDisplay()) {
             // CrystalGUI: the block layout a style asks for
-            case BLOCK -> style.webLayout ? new BlockComputer(this).compute(node, inputs, style, context)
+            case BLOCK -> style.webLayout && style.holdsLegend ? new FieldsetComputer(this).compute(node, inputs, style, context)
+                    : style.webLayout ? new BlockComputer(this).compute(node, inputs, style, context)
                     : new TodayBlockComputer(this).compute(node, inputs, style);
             case FLEX -> computeFlexboxLayout(node, inputs, style);
             case GRID -> computeGridLayout(node, inputs, style);

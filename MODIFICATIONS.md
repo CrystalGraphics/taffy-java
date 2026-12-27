@@ -455,6 +455,11 @@ from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `row
 - An absolute box in a table, a row group or a row (a positioned one holds it) is laid out against that box, by
   `BlockComputer.placeAbsolute`.
 
+## Fieldsets
+
+`TaffyStyle.holdsLegend` makes a web block a fieldset, laid out by `tree/FieldsetComputer`: its first child with a
+`TaffyStyle.legend` is as wide as its words, centred on the top border, and the rest starts under it.
+
 ## Lines round floats
 
 In the web layout, a leaf whose `MeasureFunc.flowsRoundFloats` is in its block's formatting context, as CSS line

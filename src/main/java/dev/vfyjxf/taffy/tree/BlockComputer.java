@@ -323,6 +323,13 @@ public class BlockComputer {
         return contentSize;
     }
 
+    /** CrystalGUI: a child that whoever asks lays out itself. */
+    private NodeId leftOut;
+
+    void leaveOut(NodeId child) {
+        leftOut = child;
+    }
+
     private List<BlockItem> generateItemList(NodeId node, FloatSize nodeInnerSize, boolean isRtl) {
         TaffyTree tree = layoutComputer.getTree();
         return generateItemList(tree.getChildren(node), nodeInnerSize, isRtl);
@@ -345,6 +352,10 @@ public class BlockComputer {
 
         int order = 0;
         for (NodeId childId : children) {
+            if (childId.equals(leftOut)) {
+                order++;
+                continue;
+            }
             TaffyStyle childStyle = tree.getStyle(childId);
             if (childStyle.getBoxGenerationMode() == BoxGenerationMode.NONE) {
                 order++;

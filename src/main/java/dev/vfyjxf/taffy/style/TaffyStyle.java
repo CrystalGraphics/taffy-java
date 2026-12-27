@@ -48,6 +48,14 @@ public final class TaffyStyle {
      */
     public boolean itemIsReplaced = false;
 
+    /** CrystalGUI: a block whose first child with a {@link #legend} sits on its top border, as HTML's fieldset has it. */
+    public boolean holdsLegend = false;
+
+    /** CrystalGUI: where along that border this one goes; null for a box that is no legend. */
+    public Legend legend;
+
+    public enum Legend { START, CENTER, END }
+
     /** CrystalGUI: {@code float}, in a block container. */
     public TaffyFloat floating = TaffyFloat.NONE;
     /** CrystalGUI: {@code clear}. */
@@ -504,6 +512,8 @@ public final class TaffyStyle {
         copy.columnSpan = this.columnSpan;
         copy.rowSpan = this.rowSpan;
         copy.itemIsReplaced = this.itemIsReplaced;
+        copy.holdsLegend = this.holdsLegend;
+        copy.legend = this.legend;
         copy.floating = this.floating;
         copy.clear = this.clear;
         copy.flowRoot = this.flowRoot;
