@@ -301,7 +301,8 @@ public class LayoutComputer {
             return new TableComputer(this).compute(node, inputs, style);
         }
 
-        if (childCount == 0) {
+        // CrystalGUI: an empty grid still has its tracks, which give it its size
+        if (childCount == 0 && (display != TaffyDisplay.GRID || tree.getMeasureFunc(node) != null)) {
             // Leaf node - use measure function
             return computeLeafLayout(node, inputs, style);
         }

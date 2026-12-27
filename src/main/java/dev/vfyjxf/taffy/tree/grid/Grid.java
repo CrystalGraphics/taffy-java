@@ -793,7 +793,8 @@ public final class Grid {
 
     private TaffyTree.GridTracks trackLines() {
         float[][] across = lines(columns.list), down = lines(rows.list);
-        return new TaffyTree.GridTracks(across[0], across[1], down[0], down[1]);
+        return new TaffyTree.GridTracks(across[0], across[1], down[0], down[1], columns.counts.before,
+            columns.template.count, rows.counts.before, rows.template.count);
     }
 
     /** Each track's left or top and its size, from the left or the top whichever way the axis runs. */

@@ -35,8 +35,13 @@ public class TaffyTree {
     private final Set<Long> watchedTracks = new HashSet<>();
     private final Map<Long, GridTracks> gridTracks = new HashMap<>();
 
-    /** A grid's tracks as last laid out: each track's start and size along each axis, in the grid's own pixels. */
-    public record GridTracks(float[] columnStart, float[] columnSize, float[] rowStart, float[] rowSize) {
+    /**
+     * A grid's tracks as last laid out: each track's start and size along each axis, in the grid's own pixels. Along
+     * each axis, {@code Before} is how many implicit tracks come before the explicit grid, and {@code Template} how
+     * many the template writes out, its {@code repeat()}s counted.
+     */
+    public record GridTracks(float[] columnStart, float[] columnSize, float[] rowStart, float[] rowSize,
+                             int columnsBefore, int columnsTemplate, int rowsBefore, int rowsTemplate) {
     }
 
     /** Asks for {@code node}'s tracks each time it is laid out (a grid only); false stops. */
