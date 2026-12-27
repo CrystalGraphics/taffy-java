@@ -684,7 +684,7 @@ public final class Grid {
         width = both.width;
         height = both.height;
         if (item.span(VERTICAL).subgrid && !absolute) {
-            height = roomHeight;
+            height = style.sizeContained ? 0f : roomHeight;
         } else if (Float.isNaN(height)) {
             if (absolute && !Float.isNaN(inset.top) && !Float.isNaN(inset.bottom) && !keywordHeight) {
                 height = Math.max(0f, roomHeight - inset.top - inset.bottom);
@@ -697,7 +697,7 @@ public final class Grid {
         both = Resolve.maybeClampSize(Resolve.maybeApplyAspectRatio(new FloatSize(width, height), ratio), min, max);
         if (!absolute) {
             if (item.span(HORIZONTAL).subgrid) both.width = roomWidth;
-            if (item.span(VERTICAL).subgrid) both.height = roomHeight;
+            if (item.span(VERTICAL).subgrid) both.height = height;
         }
 
         TaffySize<AvailableSpace> space = new TaffySize<>(AvailableSpace.definite(roomWidth), AvailableSpace.definite(roomHeight));

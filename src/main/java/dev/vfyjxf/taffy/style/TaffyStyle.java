@@ -421,6 +421,9 @@ public final class TaffyStyle {
      */
     public Boolean blockStartsRight;
 
+    /** CrystalGUI: {@code contain: size}, which as in Chrome leaves a subgrid along rows no height of its own. */
+    public boolean sizeContained;
+
     /**
      * CrystalGUI: for such a box, how far its first baseline is from its block-start edge and its last from its block-end
      * edge. NaN, and a grid column takes its middle.
@@ -541,6 +544,7 @@ public final class TaffyStyle {
         copy.gridRowsReversed = this.gridRowsReversed;
         copy.centralBaseline = this.centralBaseline;
         copy.blockStartsRight = this.blockStartsRight;
+        copy.sizeContained = this.sizeContained;
         copy.blockBaseline = this.blockBaseline;
         copy.lastBlockBaseline = this.lastBlockBaseline;
         copy.gridTemplateColumnNames = this.gridTemplateColumnNames;
