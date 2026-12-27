@@ -260,6 +260,7 @@ Where it differs from Rust Taffy on purpose:
 - A track's percentage is of the container's size only, never of its minimum, as in Chrome.
 - An item is asked again after the other axis is sized only for a size that was used, and only one of them.
 - An item's area is added up from its tracks, not taken from two positions, so a row that only moved keeps its cache.
+- An auto-placed subgrid spans one track, as in Chrome, not as many as its list of line names asks for.
 
 Outside the grid:
 

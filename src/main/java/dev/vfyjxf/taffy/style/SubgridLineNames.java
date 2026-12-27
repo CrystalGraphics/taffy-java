@@ -50,11 +50,6 @@ public record SubgridLineNames(List<Part> parts) {
         return lines;
     }
 
-    /** The tracks a subgrid spans when its placement doesn't say: the ones between its named lines, and at least one. */
-    public int automaticSpan() {
-        return Math.max(1, fixedLines() - 1);
-    }
-
     /** The names of each line of a subgrid of {@code span} tracks; shorter than its lines when the rest have none. */
     public List<List<String>> lines(int span) {
         if (parts.isEmpty()) return List.of();

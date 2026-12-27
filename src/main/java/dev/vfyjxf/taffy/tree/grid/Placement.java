@@ -9,9 +9,6 @@ final class Placement {
     private int endKind = AUTO;
     int start;
     int end;
-    /** The tracks to cover when it doesn't say: one, or as many as a subgrid's names ask for. */
-    int automaticSpan = 1;
-
     void startLine(int line) {
         startKind = LINE;
         start = line;
@@ -55,7 +52,7 @@ final class Placement {
     }
 
     int span() {
-        return startKind == SPAN ? start : endKind == SPAN ? end : automaticSpan;
+        return startKind == SPAN ? start : endKind == SPAN ? end : 1;
     }
 
     /** The line an absolutely positioned child's area starts at, or {@link CellOccupancy#FREE} for the padding's edge. */

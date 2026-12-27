@@ -246,7 +246,6 @@ public final class Grid {
         Placement wanted = names.resolve(axis.axis, placement);
         if (subgrid != null && item.style.getDisplay() == TaffyDisplay.GRID) {
             item.span(axis.axis).subgrid = true;
-            if (!wanted.hasSpan()) wanted.automaticSpan = subgrid.automaticSpan();
         }
         if (axis.inherited != null && !wanted.isDefinite()) wanted.clampTo(axis.inherited.span);
         return wanted;
