@@ -52,6 +52,7 @@ public class TaffyTree {
         else {
             watchedTracks.remove(node.getId());
             gridTracks.remove(node.getId());
+            cutCells.remove(node);
         }
     }
 
@@ -62,6 +63,19 @@ public class TaffyTree {
 
     boolean watchingTracks(NodeId node) {
         return !watchedTracks.isEmpty() && watchedTracks.containsKey(node.getId());
+    }
+
+    /** CrystalGUI: table cells a collapsed row or column takes part of. */
+    private final Set<NodeId> cutCells = new HashSet<>();
+
+    void setCutByCollapse(NodeId node, boolean cut) {
+        if (cut) cutCells.add(node);
+        else cutCells.remove(node);
+    }
+
+    /** CrystalGUI: whether the table cell {@code node} lost part of itself to {@code visibility: collapse}, and clips. */
+    public boolean cutByCollapse(NodeId node) {
+        return !cutCells.isEmpty() && cutCells.contains(node);
     }
 
     public void setGridTracks(NodeId node, GridTracks tracks) {

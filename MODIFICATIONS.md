@@ -461,6 +461,9 @@ from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `row
 
 - An absolute box in a table, a row group or a row (a positioned one holds it) is laid out against that box, by
   `BlockComputer.placeAbsolute`.
+- `TableStyle.collapsed` (`visibility: collapse`) on a row, a column or a group of either: the table is sized with it,
+  then it takes no room and no spacing. `TaffyTree.cutByCollapse` names the cells that lost part of themselves, which
+  the engine clips.
 
 ## Fieldsets
 

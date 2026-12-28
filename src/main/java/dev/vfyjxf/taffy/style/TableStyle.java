@@ -4,7 +4,7 @@ package dev.vfyjxf.taffy.style;
  * CrystalGUI: a node's part in a CSS table, which {@code TaffyStyle.table} holds in the web layout.
  *
  * <pre>{@code
- * style.table = new TableStyle(TableStyle.Part.TABLE, false, false, 2f, 2f, false);
+ * style.table = new TableStyle(TableStyle.Part.TABLE, false, false, 2f, 2f, false, false);
  * cellStyle.table = TableStyle.of(TableStyle.Part.CELL);
  * }</pre>
  *
@@ -19,13 +19,13 @@ package dev.vfyjxf.taffy.style;
  * @param captionBottom {@code caption-side: bottom}
  */
 public record TableStyle(Part part, boolean fixed, boolean collapse, float spacingX, float spacingY,
-                         boolean captionBottom) {
+                         boolean captionBottom, boolean collapsed) {
 
     /** What the node is in a table. */
     public enum Part {TABLE, HEADER_GROUP, ROW_GROUP, FOOTER_GROUP, ROW, CELL, CAPTION, COLUMN}
 
     /** A part that says nothing but what it is. */
     public static TableStyle of(Part part) {
-        return new TableStyle(part, false, false, 0f, 0f, false);
+        return new TableStyle(part, false, false, 0f, 0f, false, false);
     }
 }

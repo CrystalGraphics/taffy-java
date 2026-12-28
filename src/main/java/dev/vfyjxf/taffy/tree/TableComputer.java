@@ -51,6 +51,8 @@ final class TableComputer {
         float height;
         float percent = Float.NaN;
         boolean constrained;
+        /** {@code visibility: collapse}, on it or on its group. */
+        boolean collapsed;
         /** A cell that starts in it goes on into the next. */
         boolean spanStarts;
     }
@@ -63,11 +65,15 @@ final class TableComputer {
         boolean constrained;
         boolean tbody;
         boolean redistribute;
+        /** Every row of it collapsed: it takes no room, and no spacing. */
+        boolean gone;
     }
 
     private static final class Column {
         float min = Float.NaN, max = Float.NaN, percent = Float.NaN, percentExtra;
         boolean constrained;
+        /** {@code visibility: collapse}: sized with the others, then given no width. */
+        boolean collapsed;
         /** Only cells over several columns cover it, and another of theirs has their width: it has none, and no spacing. */
         boolean mergeable;
 
@@ -178,6 +184,21 @@ final class TableComputer {
         if (!columns.isEmpty() && !(at + edgeX + spacingX <= width + 0.01f)) width = at + edgeX + spacingX;
 
         float gridInner = Math.max(0f, width - edgeX);
+        for (Section section : grid.sections) {
+            rowHeights(section, columns, sizes, spacingX, spacingY, gridInner);
+        }
+        // Collapsed columns: the rows are as tall as if they were there, then the table loses their width and spacing
+        float lost = 0f;
+        for (int i = 0; i < sizes.length; i++) {
+            offsets[i] -= lost;
+            Column column = columns.get(i);
+            if (!column.collapsed || column.mergeable) continue;
+            lost += sizes[i] + spacingX;
+            sizes[i] = 0f;
+            column.mergeable = true;
+        }
+        width = Math.max(0f, width - lost);
+        gridInner = Math.max(0f, width - edgeX);
         float rowWidth = Math.max(0f, gridInner - 2 * spacingX);
         // Right to left, the first column is the rightmost
         TaffyDirection direction = layout.resolveDirection(node);
@@ -194,10 +215,6 @@ final class TableComputer {
             captionHeights[i] = measure(caption, FloatSize.of(inside, Float.NaN), FloatSize.of(width, Float.NaN),
                     AvailableSpace.definite(inside), AvailableSpace.maxContent(), SizingMode.INHERENT_SIZE).height;
             captionsHeight += captionHeights[i] + margin.top + margin.bottom;
-        }
-
-        for (Section section : grid.sections) {
-            rowHeights(section, columns, sizes, spacingX, spacingY, gridInner);
         }
 
         float cssHeight = inputs.knownDimensions().height;
@@ -221,6 +238,7 @@ final class TableComputer {
         }
         float gridHeight = rowsHeight + spaces + edgeY;
         if (!Float.isNaN(cssHeight)) gridHeight = Math.max(gridHeight, cssHeight);
+        gridHeight -= collapseRows(grid.sections, spacingY);
         FloatSize size = FloatSize.of(width, gridHeight + captionsHeight);
 
         if (inputs.runMode() == RunMode.PERFORM_LAYOUT) {
@@ -327,12 +345,14 @@ final class TableComputer {
             }
             loose.cells.add(cell(child));
         }
+        if (collapsed(node)) for (Row row : section.rows) row.collapsed = true;
         return section;
     }
 
     private Row row(Grid grid, NodeId node) {
         Row row = new Row();
         row.node = node;
+        row.collapsed = collapsed(node);
         Cell loose = null;
         for (NodeId child : tree.getChildren(node)) {
             if (tree.getStyle(child).getDisplay() == TaffyDisplay.NONE) continue;
@@ -353,6 +373,11 @@ final class TableComputer {
             loose.nodes.add(child);
         }
         return row;
+    }
+
+    private boolean collapsed(NodeId node) {
+        TableStyle of = tree.getStyle(node).table;
+        return of != null && of.collapsed();
     }
 
     private Cell cell(NodeId node) {
@@ -401,16 +426,53 @@ final class TableComputer {
     private static float start(Cell cell, List<Column> columns, float[] offsets) {
         float x = Float.NaN;
         for (int i = cell.column; i < Math.min(cell.column + cell.span, offsets.length); i++) {
-            if (!columns.get(i).mergeable && !(offsets[i] >= x)) x = offsets[i];
+            if ((!columns.get(i).mergeable || columns.get(i).collapsed) && !(offsets[i] >= x)) x = offsets[i];
         }
         return or(x, 0f);
     }
 
     /** How tall the rows {@code cell} covers are together, from its own at {@code row}. */
     private static float height(Section section, int row, Cell cell, float spacing) {
-        float height = section.rows.get(row).height;
-        for (int i = 1; i < cell.rowSpan; i++) height += spacing + section.rows.get(row + i).height;
+        float height = 0f;
+        boolean first = true;
+        for (int i = 0; i < cell.rowSpan; i++) {
+            Row covered = section.rows.get(row + i);
+            if (covered.collapsed) continue;
+            height += first ? covered.height : spacing + covered.height;
+            first = false;
+        }
         return height;
+    }
+
+    /** Takes the collapsed rows and their spacing out, and answers how much shorter that makes the table. */
+    private static float collapseRows(List<Section> sections, float spacing) {
+        float lost = 0f;
+        for (Section section : sections) {
+            int collapsed = 0;
+            for (Row row : section.rows) {
+                if (!row.collapsed) continue;
+                collapsed++;
+                section.height -= row.height + spacing;
+                lost += row.height + spacing;
+                row.height = 0f;
+            }
+            if (collapsed == 0 || collapsed < section.rows.size()) continue;
+            // Its rows are all gone, so what is left is the one spacing too many taken above
+            section.gone = true;
+            section.height = 0f;
+        }
+        return lost;
+    }
+
+    /** Whether a collapsed row or column takes part of {@code cell}, which is then cut to what is left. */
+    private static boolean cut(Section section, int row, Cell cell, List<Column> columns) {
+        for (int i = 0; i < cell.rowSpan; i++) {
+            if (section.rows.get(row + i).collapsed) return true;
+        }
+        for (int i = cell.column; i < Math.min(cell.column + cell.span, columns.size()); i++) {
+            if (columns.get(i).collapsed) return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- collapsed borders
@@ -522,11 +584,17 @@ final class TableComputer {
         for (NodeId node : grid.columnNodes) {
             List<NodeId> inner = tree.getChildren(node);
             if (inner.isEmpty()) {
-                for (int i = 0; i < span(node); i++) columns.add(column(tree.getStyle(node), Float.NaN, fixed));
+                for (int i = 0; i < span(node); i++) {
+                    Column made = column(tree.getStyle(node), Float.NaN, fixed);
+                    made.collapsed = collapsed(node);
+                    columns.add(made);
+                }
             } else for (NodeId col : inner) {
                 float group = resolve(tree.getStyle(node).getSize().width, Float.NaN);
                 for (int i = 0; i < Math.max(1, tree.getStyle(col).columnSpan); i++) {
-                    columns.add(column(tree.getStyle(col), fixed ? Float.NaN : group, fixed));
+                    Column made = column(tree.getStyle(col), fixed ? Float.NaN : group, fixed);
+                    made.collapsed = collapsed(node) || collapsed(col);
+                    columns.add(made);
                 }
             }
         }
@@ -1083,6 +1151,7 @@ final class TableComputer {
                     float cellWidth = width(cell, columns, sizes, spacingX);
                     float cellY = row.node == null ? rowY : 0f;
                     float stacked = 0f;
+                    if (cell.own != null) tree.setCutByCollapse(cell.own, cut(section, r, cell, columns));
                     for (NodeId node : cell.nodes) {
                         // A real cell fills its row; content with no cell of its own keeps its height
                         float height = node.equals(cell.own) ? height(section, r, cell, spacingY) : cell.contentHeight;
@@ -1094,10 +1163,10 @@ final class TableComputer {
                     }
                 }
                 if (row.node != null) set(row.node, order++, rowX, rowY, FloatSize.of(rowWidth, row.height));
-                sectionY += row.height + spacingY;
+                if (!row.collapsed) sectionY += row.height + spacingY;
             }
             if (section.node != null) set(section.node, order++, left, y, FloatSize.of(rowWidth, section.height));
-            y += section.height + spacingY;
+            if (!section.gone) y += section.height + spacingY;
         }
         float columnsHeight = Math.max(0f, y - spacingY - rowsTop);
         int column = 0;
@@ -1112,7 +1181,8 @@ final class TableComputer {
                 right = Math.max(right, offsets[i] + sizes[i]);
             }
             float spanned = right - x;
-            set(node, order++, left + x, rowsTop, FloatSize.of(spanned, columnsHeight));
+            boolean shut = collapsed(node);
+            set(node, order++, left + x, rowsTop, FloatSize.of(spanned, shut ? 0f : columnsHeight));
             int at = column;
             for (NodeId col : inner) {
                 Cell covers = new Cell();
@@ -1120,7 +1190,8 @@ final class TableComputer {
                 covers.span = Math.max(1, tree.getStyle(col).columnSpan);
                 boolean has = at < sizes.length;
                 set(col, order++, has ? start(covers, columns, offsets) - x : 0f, 0f,
-                        FloatSize.of(has ? width(covers, columns, sizes, spacingX) : 0f, columnsHeight));
+                        FloatSize.of(has ? width(covers, columns, sizes, spacingX) : 0f,
+                                shut || collapsed(col) ? 0f : columnsHeight));
                 at += covers.span;
             }
             column += span;
