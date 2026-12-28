@@ -483,3 +483,10 @@ cells or not, as CSS has it.
 `FlexboxComputer.determineContainerMainSize` holds each item to its maximum as well as its minimum when it adds the bases
 up in a definite space. Upstream ignores `max-height` there, so a column round a capped scroller came out as tall as
 everything in the scroller.
+
+## A ratio's height is definite
+
+In the web layout, a block, flex or grid container with `aspect-ratio` and no height takes the ratio's height before its
+children are laid out, so their percentages resolve against it. Content makes it taller only by the automatic minimum:
+not where it scrolls or is hidden, nor where `min-height` is given. Upstream adds a block's ratio after its children, and
+gives a flex or grid container one only with a width of its own.

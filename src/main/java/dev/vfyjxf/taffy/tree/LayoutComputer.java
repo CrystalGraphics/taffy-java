@@ -362,14 +362,41 @@ public class LayoutComputer {
         return tree;
     }
 
+    /**
+     * CrystalGUI: a flex or grid container with no height but a ratio is as tall as its ratio says, which its items'
+     * percentages are of; taller where its content is and may show (css-sizing-4 aspect-ratio). Blocks do this themselves.
+     */
+    private LayoutInput sizedByRatio(NodeId node, LayoutInput inputs, TaffyStyle style) {
+        float ratio = style.getAspectRatio();
+        FloatSize known = inputs.knownDimensions(), parent = inputs.parentSize();
+        if (!style.webLayout || Float.isNaN(ratio) || !Float.isNaN(known.height) || Float.isNaN(known.width)
+                || inputs.sizingMode() != SizingMode.INHERENT_SIZE || !Float.isNaN(Resolve.maybeResolveSize(style.getSize(), parent).height)) {
+            return inputs;
+        }
+        FloatSize edges = Resolve.resolveRectOrZero(style.getPadding(), parent.width)
+            .add(Resolve.resolveRectOrZero(style.getBorder(), parent.width)).sumAxes();
+        FloatSize adjustment = style.getBoxSizing() == BoxSizing.CONTENT_BOX ? edges : FloatSize.zero();
+        FloatSize least = Resolve.maybeResolveSize(style.getMinSize(), parent), most = Resolve.maybeResolveSize(style.getMaxSize(), parent);
+        float height = (known.width - adjustment.width) / ratio + adjustment.height;
+        if (!style.getOverflow().y.isScrollContainer() && Float.isNaN(least.height)) {
+            LayoutInput asked = new LayoutInput(RunMode.COMPUTE_SIZE, SizingMode.INHERENT_SIZE, RequestedAxis.BOTH, known, parent,
+                inputs.availableSpace(), inputs.verticalMarginsAreCollapsible());
+            LayoutOutput content = style.getDisplay() == TaffyDisplay.FLEX ? computeFlexboxLayout(node, asked, style) : computeGridLayout(node, asked, style);
+            height = Math.max(height, content.size().height);
+        }
+        height = Math.max(TaffyMath.clamp(height, least.height + adjustment.height, most.height + adjustment.height), edges.height);
+        return new LayoutInput(inputs.runMode(), inputs.sizingMode(), inputs.axis(), new FloatSize(known.width, height), parent,
+            inputs.availableSpace(), inputs.verticalMarginsAreCollapsible());
+    }
+
     private LayoutOutput computeContainerLayout(NodeId node, LayoutInput inputs, TaffyStyle style, BlockContext context) {
         return switch (style.getDisplay()) {
             // CrystalGUI: the block layout a style asks for
             case BLOCK -> style.webLayout && style.holdsLegend ? new FieldsetComputer(this).compute(node, inputs, style, context)
                     : style.webLayout ? new BlockComputer(this).compute(node, inputs, style, context)
                     : new TodayBlockComputer(this).compute(node, inputs, style);
-            case FLEX -> computeFlexboxLayout(node, inputs, style);
-            case GRID -> computeGridLayout(node, inputs, style);
+            case FLEX -> computeFlexboxLayout(node, sizedByRatio(node, inputs, style), style);
+            case GRID -> computeGridLayout(node, sizedByRatio(node, inputs, style), style);
             default -> computeLeafLayout(node, inputs, style);
         };
     }

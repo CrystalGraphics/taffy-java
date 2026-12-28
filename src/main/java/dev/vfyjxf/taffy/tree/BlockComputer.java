@@ -162,6 +162,9 @@ public class BlockComputer {
 
         // A height the parent holds but never made definite is no basis for a child's percentage
         float basisHeight = !inputs.heightIsDefinite() && !Float.isNaN(knownDimensions.height) ? NaN : known.height;
+        // CrystalGUI: the height a ratio gives is definite, so a child's percentage is of it (css-sizing-4 aspect-ratio)
+        boolean sizedByRatio = !Float.isNaN(aspectRatio) && Float.isNaN(known.height);
+        if (sizedByRatio) basisHeight = ratioHeight(known.width, aspectRatio, boxSizingAdjustment, minSize, maxSize, paddingBorderSize);
         FloatSize contentBoxSize = new FloatSize(known.width - insetWidth, basisHeight - insetHeight);
 
         List<BlockItem> items = generateItemList(node, contentBoxSize, isRtl);
@@ -179,6 +182,12 @@ public class BlockComputer {
         // Short-circuit if computing size and both dimensions known
         if (runMode == RunMode.COMPUTE_SIZE && !Float.isNaN(known.height)) {
             return LayoutOutput.fromOuterSize(new FloatSize(containerOuterWidth, known.height));
+        }
+        float ratioHeight = !sizedByRatio ? NaN
+            : ratioHeight(containerOuterWidth, aspectRatio, boxSizingAdjustment, minSize, maxSize, paddingBorderSize);
+        if (sizedByRatio && Float.isNaN(known.width)) {
+            contentBoxSize = new FloatSize(contentBoxSize.width, ratioHeight - insetHeight);
+            items = generateItemList(node, contentBoxSize, isRtl);
         }
 
         float resolveAgainst = Float.isNaN(parentSize.width) ? containerOuterWidth : parentSize.width;
@@ -209,11 +218,11 @@ public class BlockComputer {
         float containerOuterHeight = known.height;
         if (Float.isNaN(containerOuterHeight)) {
             float contentHeight = intrinsicHeight;
-            // Apply aspect-ratio: when height is auto and width is known, derive height from AR.
-            // AR applies to the content box, so subtract/add box-sizing adjustment.
-            if (!Float.isNaN(aspectRatio) && !Float.isNaN(containerOuterWidth)) {
-                contentHeight = Math.max(contentHeight,
-                    (containerOuterWidth - boxSizingAdjustment.width) / aspectRatio + boxSizingAdjustment.height);
+            if (sizedByRatio) {
+                // CrystalGUI: content makes it taller only by the automatic minimum, which a scroll container has none of
+                boolean growsWithContent = !overflow.y.isScrollContainer()
+                    && Float.isNaN(Resolve.maybeResolveSize(style.getMinSize(), parentSize).height);
+                contentHeight = growsWithContent ? Math.max(contentHeight, ratioHeight) : ratioHeight;
             }
             containerOuterHeight = inputs.sizingMode() == SizingMode.CONTENT_SIZE ? contentHeight
                 : TaffyMath.clamp(contentHeight, minSize.height, maxSize.height);
@@ -282,6 +291,12 @@ public class BlockComputer {
             bottomMargin,
             canBeCollapsedThrough
         );
+    }
+
+    /** How tall a box {@code width} wide is by its ratio, which is of the box that box-sizing names. */
+    private static float ratioHeight(float width, float ratio, FloatSize adjustment, FloatSize min, FloatSize max, FloatSize least) {
+        float height = TaffyMath.clamp((width - adjustment.width) / ratio + adjustment.height, min.height, max.height);
+        return Float.isNaN(height) ? NaN : Math.max(height, least.height);
     }
 
     static boolean establishesBfc(TaffyStyle style) {
