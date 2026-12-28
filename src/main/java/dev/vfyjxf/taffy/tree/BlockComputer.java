@@ -8,6 +8,7 @@ import dev.vfyjxf.taffy.geometry.TaffyLine;
 import dev.vfyjxf.taffy.geometry.TaffyPoint;
 import dev.vfyjxf.taffy.geometry.TaffyRect;
 import dev.vfyjxf.taffy.geometry.TaffySize;
+import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.BoxGenerationMode;
@@ -207,7 +208,7 @@ public class BlockComputer {
         float innerHeight = contentBoxSize.height;
         InFlowLayoutResult layoutResult = performFinalLayoutOnChildren(
             items, runMode, containerOuterWidth, innerHeight, contentBoxInset, style.getTextAlign(), isRtl,
-            ownMarginsCollapseWithChildren, childrenAdjoinTop, childrenAdjoinBottom, context);
+            ownMarginsCollapseWithChildren, childrenAdjoinTop, childrenAdjoinBottom, context, style.justifyItems);
 
         float intrinsicHeight = layoutResult.contentHeight;
         // A formatting context holds its floats
@@ -485,6 +486,24 @@ public class BlockComputer {
         return maybeClamp(new FloatSize(width, height), item.minSize, item.maxSize);
     }
 
+    /** Where {@code justify-self} puts an item across its block, or null where it fills the width as ever. */
+    private static AlignItems justification(BlockItem item, AlignItems parents) {
+        AlignItems self = item.style.justifySelf == AlignItems.AUTO ? parents : item.style.justifySelf;
+        if (self == AlignItems.AUTO || self == AlignItems.STRETCH) return null;
+        // `legacy` reaches an item through textAlign
+        if (self == AlignItems.LEGACY_LEFT || self == AlignItems.LEGACY_RIGHT || self == AlignItems.LEGACY_CENTER) return null;
+        return self.resolved(false);
+    }
+
+    /** An item with no width that is justified: as wide as its contents, up to the room. */
+    private FloatSize shrunkToFit(BlockItem item, FloatSize known, FloatSize parentSize, float stretchWidth) {
+        float width = layoutComputer.measureChildSize(item.nodeId, new FloatSize(NaN, known.height), parentSize,
+            new TaffySize<>(AvailableSpace.definite(stretchWidth), AvailableSpace.maxContent()), SizingMode.INHERENT_SIZE,
+            new TaffyLine<>(item.isInSameBfc, item.isInSameBfc)).width;
+        width = TaffyMath.clamp(width, item.minSize.width, item.maxSize.width);
+        return new FloatSize(Math.max(width, item.paddingBorderSum.width), known.height);
+    }
+
     /** A replaced element with no width: the side its min or max holds, which the other follows by its own ratio. */
     private FloatSize replacedSize(BlockItem item, float stretchWidth) {
         if (!Float.isNaN(item.size.height)) return new FloatSize(NaN, TaffyMath.clamp(item.size.height, item.minSize.height, item.maxSize.height));
@@ -537,7 +556,8 @@ public class BlockComputer {
         TaffyLine<Boolean> ownMarginsCollapseWithChildren,
         boolean childrenAdjoinTop,
         boolean childrenAdjoinBottom,
-        BlockContext context) {
+        BlockContext context,
+        AlignItems justifyItems) {
 
         float innerWidth = Math.max(0f, containerOuterWidth - contentBoxInset.left - contentBoxInset.right);
         FloatSize parentSize = new FloatSize(innerWidth, innerHeight);
@@ -618,6 +638,10 @@ public class BlockComputer {
             }
 
             FloatSize known = inFlowSize(item, stretchWidth, innerHeight, nonAutoMargin);
+            AlignItems justify = justification(item, justifyItems);
+            if (justify != null && Float.isNaN(item.size.width) && !item.isTable && !item.style.getItemIsReplaced()) {
+                known = shrunkToFit(item, known, parentSize, stretchWidth);
+            }
             float clearThreshold = context.clearedThreshold(item.clear);
 
             LayoutOutput output;
@@ -693,6 +717,13 @@ public class BlockComputer {
             }
 
             if (child != null) context.addFloatBottom(y - offset.y + child.floatBottom());
+
+            float room = stretchWidth - size.width;
+            if (justify != null && autoCount == 0 && room > 0f) {
+                // An end is the left in right-to-left, where x already starts at the right
+                if (justify == AlignItems.CENTER) x += isRtl ? -room / 2f : room / 2f;
+                else if (justify == AlignItems.END || justify == AlignItems.FLEX_END) x += isRtl ? -room : room;
+            }
 
             float free = innerWidth - (size.width + resolved.left + resolved.right);
             if (free > 0f) {
