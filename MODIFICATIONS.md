@@ -490,3 +490,13 @@ In the web layout, a block, flex or grid container with `aspect-ratio` and no he
 children are laid out, so their percentages resolve against it. Content makes it taller only by the automatic minimum:
 not where it scrolls or is hidden, nor where `min-height` is given. Upstream adds a block's ratio after its children, and
 gives a flex or grid container one only with a width of its own.
+
+## Floats are looked for under what is laid out
+
+`TaffyTree.markFloats` walks the tree being laid out alone. It went through every node, for each inline block laid out on
+its own, so a page of thousands of them took time with the square of its size.
+
+## What a percentage inset is of
+
+`TaffyTree.insetBasis` keeps, for each node, the size its percentage insets were of at its last layout, NaN where they
+were of nothing. CrystalGUI moves a box whose insets alone changed by it, with no layout.

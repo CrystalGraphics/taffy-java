@@ -1,5 +1,6 @@
 package dev.vfyjxf.taffy.tree;
 
+import dev.vfyjxf.taffy.geometry.FloatSize;
 import dev.vfyjxf.taffy.tree.grid.SubgridTracks;
 import dev.vfyjxf.taffy.style.TaffyStyle;
 
@@ -40,6 +41,9 @@ public class NodeData {
 
     /** CrystalGUI: the layout that last found a float below this node. @see TaffyTree#holdsFloats */
     int floatPass;
+
+    /** CrystalGUI: what a percentage inset of this node was of at its last layout. @see TaffyTree#insetBasis */
+    FloatSize insetBasis = FloatSize.NONE;
 
     /** The cached results of layout computation */
     private final LayoutCache cache;

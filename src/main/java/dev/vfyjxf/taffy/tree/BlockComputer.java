@@ -254,6 +254,7 @@ public class BlockComputer {
 
         FloatSize contentSize = FloatSize.zero();
         if (runMode == RunMode.PERFORM_LAYOUT) {
+            FloatSize insetBasis = new FloatSize(containerOuterWidth - insetWidth, contentBoxSize.height);
             for (BlockItem item : items) {
                 Layout layout = item.finalLayout;
                 if (layout == null) continue;
@@ -263,6 +264,7 @@ public class BlockComputer {
                         layout.contentSize(), layout.scrollbarSize(), layout.border(), layout.padding(), layout.margin());
                 }
                 tree.setUnroundedLayout(item.nodeId, layout);
+                tree.setInsetBasis(item.nodeId, insetBasis);
             }
 
             // Absolute position inset is border + scrollbar gutter (not padding), per CSS spec
@@ -985,6 +987,7 @@ public class BlockComputer {
                 resolvedMargin
             );
 
+            tree.setInsetBasis(item.nodeId, new FloatSize(areaWidth, areaHeight));
             tree.setUnroundedLayout(item.nodeId, layout);
         }
     }

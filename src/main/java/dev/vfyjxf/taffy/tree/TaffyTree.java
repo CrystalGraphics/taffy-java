@@ -85,6 +85,18 @@ public class TaffyTree {
     /** Whether to round layout values */
     private boolean useRounding = true;
 
+    /**
+     * CrystalGUI: what a percentage inset of {@code node} was of at its last layout, each side NaN where it was of nothing,
+     * as with a height that comes from the content. For moving a box whose insets alone changed without a layout.
+     */
+    public FloatSize insetBasis(NodeId node) {
+        return nodes.get(node.getId()).insetBasis;
+    }
+
+    void setInsetBasis(NodeId node, FloatSize basis) {
+        nodes.get(node.getId()).insetBasis = basis;
+    }
+
     /** CrystalGUI: numbers the layouts, so that what {@link #markFloats} found in an earlier one is out of date. */
     private int floatPass;
 
@@ -98,22 +110,25 @@ public class TaffyTree {
         return measure != null && measure.holdsFloats();
     }
 
-    /** Marks each box between a float and the box that starts its formatting context. */
-    private void markFloats() {
+    /**
+     * Marks each box between a float and the box that starts its formatting context, in and under {@code root}: all that is
+     * laid out. A page's inline blocks are each laid out on their own, so the whole tree is not to be gone through for one.
+     */
+    private void markFloats(NodeId root) {
         floatPass++;
-        nodes.forEach((id, data) -> {
-            boolean within = measuredFloats(id);
-            if (within) data.floatPass = floatPass;
-            if (!within && data.getStyle().getFloating() == TaffyFloat.NONE) return;
-            for (NodeId up = parents.get(id); up != null; up = parents.get(up.getId())) {
-                NodeData above = nodes.get(up.getId());
-                if (above == null || above.floatPass == floatPass) return;
-                above.floatPass = floatPass;
-                if (BlockComputer.establishesBfc(above.getStyle())) return;
-            }
-        });
+        if (nodes.containsKey(root.getId())) markFloatsIn(root);
     }
-    
+
+    /** @return whether {@code node} is a float, or lets one below it reach the box it is in */
+    private boolean markFloatsIn(NodeId node) {
+        NodeData data = nodes.get(node.getId());
+        boolean holds = measuredFloats(node.getId());
+        List<NodeId> under = children.get(node.getId());
+        if (under != null) for (int i = 0, n = under.size(); i < n; i++) holds |= markFloatsIn(under.get(i));
+        if (holds) data.floatPass = floatPass;
+        return holds && !BlockComputer.establishesBfc(data.getStyle()) || data.getStyle().getFloating() != TaffyFloat.NONE;
+    }
+
     /** Optional listener for layout change notifications */
     private LayoutChangeListener layoutChangeListener = null;
 
@@ -807,7 +822,7 @@ public class TaffyTree {
                                           MeasureFunc defaultMeasureFunc) {
         // This will be implemented by the compute module
         // For now, delegate to the LayoutComputer
-        markFloats();
+        markFloats(rootNode);
         LayoutComputer computer = new LayoutComputer(this, defaultMeasureFunc);
         computer.computeLayout(rootNode, availableSpace);
         

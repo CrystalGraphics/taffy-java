@@ -94,6 +94,7 @@ public class FlexboxComputer {
         float resolvedMinMain;
 
         float insetMain, insetCross;
+        FloatSize insetBasis = FloatSize.NONE;
         float marginMainStart, marginMainEnd, marginCrossStart, marginCrossEnd;
         boolean autoMainStart, autoMainEnd, autoCrossStart, autoCrossEnd;
         FloatRect padding, border;
@@ -371,6 +372,7 @@ public class FlexboxComputer {
 
             if (style.getPosition() == TaffyPosition.RELATIVE) {
                 relativeInset(item, style.getInset(), percentSize.width, percentSize.height);
+                item.insetBasis = percentSize;
             }
             AlignItems align = or(style.getAlignSelf(), alignItems);
             item.alignSafe = align.isSafe();
@@ -1228,6 +1230,7 @@ public class FlexboxComputer {
                 FloatRect margin = isRow
                     ? new FloatRect(item.marginMainStart, item.marginMainEnd, item.marginCrossStart, item.marginCrossEnd)
                     : new FloatRect(item.marginCrossStart, item.marginCrossEnd, item.marginMainStart, item.marginMainEnd);
+                tree.setInsetBasis(item.node, item.insetBasis);
                 tree.setUnroundedLayout(item.node, new Layout(
                     item.order,
                     isRow ? new FloatPoint(main, cross) : new FloatPoint(cross, main),
@@ -1596,6 +1599,7 @@ public class FlexboxComputer {
         TaffyPoint<Overflow> overflow = style.getOverflow();
         float scrollbar = style.getScrollbarWidth();
         FloatSize size = new FloatSize(finalWidth, finalHeight);
+        tree.setInsetBasis(child, area);
         tree.setUnroundedLayout(child, new Layout(
             order,
             new FloatPoint(x.position(finalWidth, mx) + paddingBoxLeft, y.position(finalHeight, my) + paddingBoxTop),
