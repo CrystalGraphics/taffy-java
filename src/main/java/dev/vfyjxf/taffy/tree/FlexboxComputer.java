@@ -207,8 +207,8 @@ public class FlexboxComputer {
         float gutterHeight = overflow.x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f;
         paddingBoxLeft = border.left + (rtl ? gutterWidth : 0f);
         paddingBoxRight = border.right + (rtl ? 0f : gutterWidth);
-        paddingBoxTop = border.top;
-        paddingBoxBottom = border.bottom + gutterHeight;
+        paddingBoxTop = border.top + (style.scrollbarAtTop ? gutterHeight : 0f);
+        paddingBoxBottom = border.bottom + (style.scrollbarAtTop ? 0f : gutterHeight);
         insetLeft = paddingBoxLeft + padding.left;
         insetRight = paddingBoxRight + padding.right;
         insetTop = paddingBoxTop + padding.top;

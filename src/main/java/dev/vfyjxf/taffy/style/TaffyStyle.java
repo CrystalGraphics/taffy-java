@@ -95,6 +95,9 @@ public final class TaffyStyle {
      */
     public float scrollbarWidth = 0;
 
+    /** CrystalGUI: the room for the horizontal gutter is taken at the top, as a turned {@code vertical-rl} box needs. */
+    public boolean scrollbarAtTop;
+
     // === Position Properties ===
 
     /**
@@ -523,6 +526,7 @@ public final class TaffyStyle {
         copy.boxSizing = this.boxSizing;
         copy.overflow = this.overflow.copy();
         copy.scrollbarWidth = this.scrollbarWidth;
+        copy.scrollbarAtTop = this.scrollbarAtTop;
         copy.position = this.position;
         copy.inset = this.inset.copy();
         copy.size = this.size.copy();

@@ -102,7 +102,8 @@ public class BlockComputer {
         float scrollbarWidth = style.getScrollbarWidth();
         float gutterX = overflow.y == Overflow.SCROLL ? scrollbarWidth : 0f;
         float gutterY = overflow.x == Overflow.SCROLL ? scrollbarWidth : 0f;
-        FloatRect scrollbarGutter = new FloatRect(isRtl ? gutterX : 0f, isRtl ? 0f : gutterX, 0f, gutterY);
+        FloatRect scrollbarGutter = new FloatRect(isRtl ? gutterX : 0f, isRtl ? 0f : gutterX,
+            style.scrollbarAtTop ? gutterY : 0f, style.scrollbarAtTop ? 0f : gutterY);
 
         FloatSize paddingBorderSize = new FloatSize(
             padding.left + padding.right + border.left + border.right,

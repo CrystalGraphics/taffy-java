@@ -116,7 +116,8 @@ public final class Grid {
         scrollbarWidth = style.getOverflow().y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f;
         scrollbarHeight = style.getOverflow().x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f;
         inset = new FloatRect(edges.left + (rightToLeft ? scrollbarWidth : 0f),
-            edges.right + (rightToLeft ? 0f : scrollbarWidth), edges.top, edges.bottom + scrollbarHeight);
+            edges.right + (rightToLeft ? 0f : scrollbarWidth), edges.top + (style.scrollbarAtTop ? scrollbarHeight : 0f),
+            edges.bottom + (style.scrollbarAtTop ? 0f : scrollbarHeight));
 
         FloatSize adjustment = style.getBoxSizing() == BoxSizing.CONTENT_BOX ? paddingBorder : FloatSize.zero();
         min = resolve(style.getMinSize(), parent, adjustment);
@@ -404,7 +405,7 @@ public final class Grid {
                     NO_COLLAPSE);
                 boolean last = item.alignSelf == AlignItems.LAST_BASELINE;
                 float baseline = last ? output.lastBaselines().y : output.firstBaselines().y;
-                if (Float.isNaN(baseline)) baseline = synthesized(item, output.size().height);
+                baseline = baselineOf(item, baseline, output.size().height);
                 // from the row's edge the group hangs from
                 baselines[i] = last
                     ? item.span(VERTICAL).extraEnd + Resolve.resolveLpaOrZero(item.style.getMargin().bottom, area.width)
@@ -736,10 +737,8 @@ public final class Grid {
             absolute, rightToLeft);
         float y = top + within(area.height, height, align, inset.top, inset.bottom, margin.top, margin.bottom,
             item.baselineShim, absolute, bottomUp);
-        float baseline = output.firstBaselines().y;
-        item.containerBaseline = y + (Float.isNaN(baseline) ? synthesized(item, height) : baseline);
-        float below = output.lastBaselines().y;
-        item.containerLastBaseline = y + (Float.isNaN(below) ? synthesized(item, height) : below);
+        item.containerBaseline = y + baselineOf(item, output.firstBaselines().y, height);
+        item.containerLastBaseline = y + baselineOf(item, output.lastBaselines().y, height);
         if (style.getPosition() == TaffyPosition.RELATIVE) {
             boolean fromRight = Float.isNaN(inset.left) || rightToLeft && !Float.isNaN(inset.right);
             x += !fromRight ? inset.left : Float.isNaN(inset.right) ? 0f : -inset.right;
@@ -749,6 +748,15 @@ public final class Grid {
         tree.setUnroundedLayout(item.node, new Layout(item.order, new FloatPoint(x, y), new FloatSize(width, height),
             output.contentSize(), new FloatSize(style.getOverflow().y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f,
             style.getOverflow().x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f), border, padding, margin));
+    }
+
+    /**
+     * The baseline {@code item} lines up by, {@code height} tall: the one it reported, or one of its own where it has
+     * none. CrystalGUI: a scroll container's is held within its border box, as Chrome does.
+     */
+    private static float baselineOf(GridItem item, float reported, float height) {
+        float baseline = Float.isNaN(reported) ? synthesized(item, height) : reported;
+        return item.style.getOverflow().y.isScrollContainer() ? Math.max(0f, Math.min(baseline, height)) : baseline;
     }
 
     /** The baseline of a box with none of its own. */

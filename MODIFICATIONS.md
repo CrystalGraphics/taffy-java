@@ -259,6 +259,9 @@ Added to it, from CSS Grid 2, with Chromium's behaviour where the spec leaves ro
 - **`blockStartsRight`, `blockBaseline`, `lastBlockBaseline`**: a grid lines vertical boxes up on their baselines
   along its columns, as it does everything along its rows, shimming them before the columns are sized. A vertical box
   with no line of its own has its baseline at its line-under edge, the left: a horizontal grid's is alphabetic.
+- **A scroll container's baseline** is held within its border box, as in flex.
+- **`scrollbarAtTop`** (grid, flex and block): the horizontal gutter is taken at the top, as a turned `vertical-rl` box
+  needs for the bar Chrome draws on its right.
 - **`gridRowsReversed`**: rows run from the bottom up, as a vertical subgrid's do where its lines run that way.
 - **`rowGapNormal`, `columnGapNormal`**: a subgrid with a `normal` gap takes its parent's.
 - **`minWidthUnset`, `minHeightUnset`**: a minimum nobody wrote is `auto` in a grid, though CrystalGUI's default is 0.
