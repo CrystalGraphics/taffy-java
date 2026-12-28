@@ -89,6 +89,8 @@ public class FlexboxComputer {
         boolean alignSafe;
         TaffyPoint<Overflow> overflow;
         boolean centralBaseline;
+        /** CrystalGUI: the side a vertical item of a column shares its baseline from: -1 left, 1 right, 0 none. */
+        int columnSide;
         float shrink, grow;
         boolean basisIsDefinite;
         float resolvedMinMain;
@@ -967,7 +969,19 @@ public class FlexboxComputer {
             if (!web) return;
             for (FlexLine line : lines) {
                 for (FlexItem item : line.items) {
-                    if (inBaselineAlignment(item)) item.baseline = item.marginCrossStart;
+                    boolean last = inLastBaselineAlignment(item);
+                    if (!last && !inBaselineAlignment(item)) continue;
+                    // A vertical item's baselines run along this axis, one set from where its lines start and the other
+                    // from where they end
+                    Boolean startsRight = item.style.blockStartsRight;
+                    if (startsRight == null) {
+                        if (!last) item.baseline = item.marginCrossStart;
+                        continue;
+                    }
+                    item.columnSide = startsRight != last ? 1 : -1;
+                    float own = last ? item.style.lastBlockBaseline : item.style.blockBaseline;
+                    if (isNaN(own)) own = (item.hypotheticalOuterCross - item.marginCross()) / 2f;
+                    item.baseline = own + (item.columnSide > 0 ? item.marginCrossEnd : item.marginCrossStart);
                 }
             }
             return;
@@ -1021,9 +1035,10 @@ public class FlexboxComputer {
             return;
         }
         for (FlexLine line : lines) {
-            float maxBaseline = 0f;
+            float maxBaseline = 0f, maxRight = 0f;
             for (FlexItem item : line.items) {
-                maxBaseline = Math.max(maxBaseline, item.baseline);
+                if (item.columnSide > 0) maxRight = Math.max(maxRight, item.baseline);
+                else maxBaseline = Math.max(maxBaseline, item.baseline);
             }
             float cross = 0f;
             float maxLast = 0f;
@@ -1031,7 +1046,9 @@ public class FlexboxComputer {
                 if (inLastBaselineAlignment(item)) maxLast = Math.max(maxLast, item.last);
             }
             for (FlexItem item : line.items) {
-                cross = Math.max(cross, inBaselineAlignment(item)
+                cross = Math.max(cross, item.columnSide != 0
+                    ? (item.columnSide > 0 ? maxRight : maxBaseline) - item.baseline + item.hypotheticalOuterCross
+                    : inBaselineAlignment(item)
                     ? maxBaseline - item.baseline + item.hypotheticalOuterCross
                     : inLastBaselineAlignment(item)
                     ? maxLast - item.last + item.hypotheticalOuterCross
@@ -1115,9 +1132,13 @@ public class FlexboxComputer {
     /** Auto margins across the line, and {@code align-self} for the items without them. */
     private void resolveCrossAlignment(List<FlexLine> lines) {
         for (FlexLine line : lines) {
-            float maxBaseline = 0f, maxBelowBaseline = 0f, maxLast = 0f;
+            float maxBaseline = 0f, maxBelowBaseline = 0f, maxLast = 0f, maxRight = 0f;
             for (FlexItem item : line.items) {
                 if (inLastBaselineAlignment(item)) maxLast = Math.max(maxLast, item.last);
+                if (item.columnSide > 0) {
+                    maxRight = Math.max(maxRight, item.baseline);
+                    continue;
+                }
                 maxBaseline = Math.max(maxBaseline, item.baseline);
                 if (inBaselineAlignment(item)) {
                     maxBelowBaseline = Math.max(maxBelowBaseline, item.outerTargetCross - item.baseline);
@@ -1137,6 +1158,8 @@ public class FlexboxComputer {
                     item.marginCrossStart = free;
                 } else if (item.autoCrossEnd) {
                     item.marginCrossEnd = free;
+                } else if (item.columnSide != 0) {
+                    item.offsetCross = item.columnSide > 0 ? free - (maxRight - item.baseline) : maxBaseline - item.baseline;
                 } else {
                     item.offsetCross = crossOffset(item, free, maxBaseline, maxBelowBaseline, maxLast);
                 }

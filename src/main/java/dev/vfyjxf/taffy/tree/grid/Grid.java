@@ -453,7 +453,8 @@ public final class Grid {
                 FloatSize area = FloatSize.none();
                 float width = item.width(layout, area);
                 float own = item.justifyLast ? item.style.lastBlockBaseline : item.style.blockBaseline;
-                if (Float.isNaN(own)) own = width / 2f;
+                // A horizontal grid's baseline is alphabetic, so a box with none has it at its line-under edge, the left
+                if (Float.isNaN(own)) own = item.columnShimRight ? width : 0f;
                 GridSpan span = item.span(HORIZONTAL);
                 boolean endSide = item.columnShimRight != rightToLeft;
                 LengthPercentageAuto margin = item.columnShimRight ? item.style.getMargin().right : item.style.getMargin().left;

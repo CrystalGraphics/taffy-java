@@ -257,7 +257,8 @@ Added to it, from CSS Grid 2, with Chromium's behaviour where the spec leaves ro
 - **`sizeContained`**: `contain: size` leaves a subgrid along rows no height, as Chrome does.
 - **`centralBaseline`**: a box with no baseline of its own has one through its middle, as in vertical text.
 - **`blockStartsRight`, `blockBaseline`, `lastBlockBaseline`**: a grid lines vertical boxes up on their baselines
-  along its columns, as it does everything along its rows, shimming them before the columns are sized.
+  along its columns, as it does everything along its rows, shimming them before the columns are sized. A vertical box
+  with no line of its own has its baseline at its line-under edge, the left: a horizontal grid's is alphabetic.
 - **`gridRowsReversed`**: rows run from the bottom up, as a vertical subgrid's do where its lines run that way.
 - **`rowGapNormal`, `columnGapNormal`**: a subgrid with a `normal` gap takes its parent's.
 - **`minWidthUnset`, `minHeightUnset`**: a minimum nobody wrote is `auto` in a grid, though CrystalGUI's default is 0.
@@ -316,6 +317,9 @@ the `self` pair into `start` or `end`. Flex and grid act on both. A `switch` ove
 `AlignItems.LAST_BASELINE`, `LayoutOutput.lastBaselines` and `MeasureFunc.lastBaseline`. Flex and grid line items up on
 their last baselines and report their own; block containers report neither baseline. Along the inline axis, and for an
 absolutely positioned box, `LAST_BASELINE` is `END`.
+
+A column flex box lines vertical items up on their baselines too, by `blockStartsRight` and `blockBaseline` as a grid
+does: each side they start from is its own group.
 
 At min-content, a flex item that doesn't shrink is held at its basis only where the basis is definite, as in Chrome:
 upstream holds it at a measured one too, which made a grid item as wide as its content's max-content.
