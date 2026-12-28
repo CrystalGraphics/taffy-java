@@ -956,7 +956,8 @@ final class TableComputer {
 
     /**
      * The baseline cells of a row share one baseline, the lowest of theirs, and each moves its content down to it: how
-     * tall the row has to be for that. A cell with no line in it lines up the bottom of its content box.
+     * tall the row has to be for that. A cell with no line in it lines up the bottom of its content box, and one over
+     * several rows counts only above the line, as in Chrome.
      */
     private float alignBaselines(Row row, List<Column> columns, float[] sizes, float spacingX, float tableWidth) {
         List<Cell> cells = new ArrayList<>();
@@ -978,17 +979,17 @@ final class TableComputer {
             float baseline = firstBaseline(cell.own);
             if (Float.isNaN(baseline)) {
                 TaffyStyle style = tree.getStyle(cell.own);
-                baseline = size.height - Resolve.resolveRectOrZero(style.getPadding(), tableWidth).bottom
+                baseline = tree.getChildren(cell.own).isEmpty() ? UNKNOWN : size.height
+                        - Resolve.resolveRectOrZero(style.getPadding(), tableWidth).bottom
                         - Resolve.resolveRectOrZero(style.getBorder(), tableWidth).bottom;
-                if (tree.getChildren(cell.own).isEmpty()) baseline = UNKNOWN;
             }
             baselines[i] = baseline;
             if (baseline == UNKNOWN) continue;
             ascent = Math.max(ascent, baseline);
-            descent = Math.max(descent, size.height - baseline);
+            if (cell.rowSpan == 1) descent = Math.max(descent, size.height - baseline);
         }
         for (int i = 0; i < baselines.length; i++) {
-            if (baselines[i] != UNKNOWN) cells.get(i).shift = ascent - baselines[i];
+            if (baselines[i] >= 0f) cells.get(i).shift = ascent - baselines[i];
         }
         return ascent + descent;
     }
