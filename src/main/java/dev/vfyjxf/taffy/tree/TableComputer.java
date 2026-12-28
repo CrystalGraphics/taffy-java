@@ -42,6 +42,8 @@ final class TableComputer {
         final List<NodeId> nodes = new ArrayList<>(1);
         NodeId own;
         float contentHeight;
+        /** How far its content moves down to share its row's baseline. */
+        float shift;
         int column, span = 1, rowSpan = 1;
     }
 
@@ -929,6 +931,68 @@ final class TableComputer {
 
     // ---------------------------------------------------------------- rows
 
+    /** What {@link #firstBaseline} answers where only text could say. */
+    private static final float UNKNOWN = -1f;
+
+    /**
+     * How far down {@code node}, as just laid out, its first baseline is: NaN where it has none. A flex or grid container
+     * with children always has one, its first child's bottom where nothing in it does.
+     */
+    private float firstBaseline(NodeId node) {
+        List<NodeId> children = tree.getChildren(node);
+        if (children.isEmpty()) return tree.getMeasureFunc(node) == null ? Float.NaN : UNKNOWN;
+        TaffyDisplay display = tree.getStyle(node).getDisplay();
+        for (NodeId child : children) {
+            TaffyStyle style = tree.getStyle(child);
+            if (style.getDisplay() == TaffyDisplay.NONE || style.getPosition() == TaffyPosition.ABSOLUTE) continue;
+            float baseline = firstBaseline(child);
+            if (baseline == UNKNOWN) return UNKNOWN;
+            Layout at = tree.getUnroundedLayout(child);
+            if (!Float.isNaN(baseline)) return at.location().y + baseline;
+            if (display == TaffyDisplay.FLEX || display == TaffyDisplay.GRID) return at.location().y + at.size().height;
+        }
+        return Float.NaN;
+    }
+
+    /**
+     * The baseline cells of a row share one baseline, the lowest of theirs, and each moves its content down to it: how
+     * tall the row has to be for that. A cell with no line in it lines up the bottom of its content box.
+     */
+    private float alignBaselines(Row row, List<Column> columns, float[] sizes, float spacingX, float tableWidth) {
+        List<Cell> cells = new ArrayList<>();
+        for (Cell cell : row.cells) {
+            cell.shift = 0f;
+            if (cell.own == null) continue;
+            TableStyle of = tree.getStyle(cell.own).table;
+            if (of != null && of.baseline()) cells.add(cell);
+        }
+        if (cells.size() < 2 || row.node != null && !tree.getStyle(row.node).table.baseline()) return 0f;
+        float[] baselines = new float[cells.size()];
+        float ascent = 0f, descent = 0f;
+        for (int i = 0; i < baselines.length; i++) {
+            Cell cell = cells.get(i);
+            float width = width(cell, columns, sizes, spacingX);
+            FloatSize size = layout.performChildLayout(cell.own, FloatSize.of(width, Float.NaN),
+                    FloatSize.of(width, Float.NaN), new TaffySize<>(AvailableSpace.definite(width), AvailableSpace.maxContent()),
+                    SizingMode.CONTENT_SIZE, TaffyLine.FALSE).size();
+            float baseline = firstBaseline(cell.own);
+            if (Float.isNaN(baseline)) {
+                TaffyStyle style = tree.getStyle(cell.own);
+                baseline = size.height - Resolve.resolveRectOrZero(style.getPadding(), tableWidth).bottom
+                        - Resolve.resolveRectOrZero(style.getBorder(), tableWidth).bottom;
+                if (tree.getChildren(cell.own).isEmpty()) baseline = UNKNOWN;
+            }
+            baselines[i] = baseline;
+            if (baseline == UNKNOWN) continue;
+            ascent = Math.max(ascent, baseline);
+            descent = Math.max(descent, size.height - baseline);
+        }
+        for (int i = 0; i < baselines.length; i++) {
+            if (baselines[i] != UNKNOWN) cells.get(i).shift = ascent - baselines[i];
+        }
+        return ascent + descent;
+    }
+
     private void rowHeights(Section section, List<Column> columns, float[] sizes, float spacingX, float spacingY, float tableWidth) {
         float total = 0f;
         List<Tall> spanning = new ArrayList<>();
@@ -942,6 +1006,7 @@ final class TableComputer {
                 if (own.isLength()) height = own.getValue();
                 row.constrained = own.isPercent() || own.isLength();
             }
+            height = Math.max(height, alignBaselines(row, columns, sizes, spacingX, tableWidth));
             for (int i = 0; i < row.cells.size(); i++) {
                 Cell cell = row.cells.get(i);
                 float content = 0f, width = width(cell, columns, sizes, spacingX);
@@ -1151,7 +1216,10 @@ final class TableComputer {
                     float cellWidth = width(cell, columns, sizes, spacingX);
                     float cellY = row.node == null ? rowY : 0f;
                     float stacked = 0f;
-                    if (cell.own != null) tree.setCutByCollapse(cell.own, cut(section, r, cell, columns));
+                    if (cell.own != null) {
+                        tree.setCutByCollapse(cell.own, cut(section, r, cell, columns));
+                        tree.setCellShift(cell.own, cell.shift);
+                    }
                     for (NodeId node : cell.nodes) {
                         // A real cell fills its row; content with no cell of its own keeps its height
                         float height = node.equals(cell.own) ? height(section, r, cell, spacingY) : cell.contentHeight;

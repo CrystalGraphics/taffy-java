@@ -53,6 +53,7 @@ public class TaffyTree {
             watchedTracks.remove(node.getId());
             gridTracks.remove(node.getId());
             cutCells.remove(node);
+            cellShifts.remove(node);
         }
     }
 
@@ -76,6 +77,20 @@ public class TaffyTree {
     /** CrystalGUI: whether the table cell {@code node} lost part of itself to {@code visibility: collapse}, and clips. */
     public boolean cutByCollapse(NodeId node) {
         return !cutCells.isEmpty() && cutCells.contains(node);
+    }
+
+    /** CrystalGUI: how far down a table cell's content goes to share its row's baseline. */
+    private final Map<NodeId, Float> cellShifts = new HashMap<>();
+
+    void setCellShift(NodeId node, float shift) {
+        if (shift > 0f) cellShifts.put(node, shift);
+        else cellShifts.remove(node);
+    }
+
+    /** CrystalGUI: what to add to the {@code y} of everything in the table cell {@code node}; its layout hasn't got it. */
+    public float cellShift(NodeId node) {
+        Float shift = cellShifts.isEmpty() ? null : cellShifts.get(node);
+        return shift == null ? 0f : shift;
     }
 
     public void setGridTracks(NodeId node, GridTracks tracks) {
