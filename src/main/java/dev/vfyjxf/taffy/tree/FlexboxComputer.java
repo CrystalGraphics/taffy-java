@@ -535,6 +535,8 @@ public class FlexboxComputer {
                 styleMin = atLeast(measureMain(item, knownSize, childParent, size(keyword, itemCrossSpace)), item.pbMain);
             }
             if (isNaN(styleMin) && (isRow ? item.overflow.x : item.overflow.y).isScrollContainer()) styleMin = 0f;
+            // CrystalGUI: a percentage minimum with nothing to be a share of is 0, not the automatic one, as in Chrome
+            if (web && isNaN(styleMin) && minStyle != null && minStyle.isPercent()) styleMin = item.pbMain;
             if (isNaN(styleMin)) {
                 // CrystalGUI: a picture's own minimum is its whole size, which only its contribution compresses
                 MeasureFunc own = tree.getMeasureFunc(item.node);
