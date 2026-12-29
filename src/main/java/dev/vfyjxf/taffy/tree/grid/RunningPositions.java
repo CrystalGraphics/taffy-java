@@ -69,34 +69,44 @@ final class RunningPositions {
     }
 
     /**
-     * Moves an item that {@code length} long into an earlier opening, if it packs densely and one fits: among runs as
-     * wide as its own.
+     * Moves an item that {@code length} long into an earlier opening, if it packs densely: among runs as wide as its
+     * own, the first in lane order that starts within the tolerance of the earliest, and before where it would go.
      *
      * @return {@code {lane, position}}, or null to place it as usual
      */
     float[] opening(int lane, int span, float length, boolean pinned) {
         if (openings == null) return null;
-        float width = width(lane, span), best = max(lane, span);
-        float[] found = null;
-        for (int at = 0; at + span <= fill.length; at++) {
-            if (pinned && at != lane || !usable(at, span) || Math.abs(width(at, span) - width) > 0.01f) continue;
-            float start = fits(at, span, 0, 0f, Float.MAX_VALUE, length);
-            if (start < best - tolerance) {
-                best = start;
-                found = new float[] {at, start};
+        float width = width(lane, span), usual = max(lane, span), earliest = Float.POSITIVE_INFINITY;
+        int runs = fill.length - span + 1;
+        float[] starts = new float[runs];
+        for (int at = 0; at < runs; at++) {
+            boolean candidate = (!pinned || at == lane) && usable(at, span) && Math.abs(width(at, span) - width) <= 0.01f;
+            starts[at] = candidate ? fits(at, span, 0, 0f, Float.POSITIVE_INFINITY, length, false) : Float.POSITIVE_INFINITY;
+            earliest = Math.min(earliest, starts[at]);
+        }
+        for (int step = 0; step < runs; step++) {
+            int at = reverse ? runs - 1 - step : step;
+            if (starts[at] > earliest + tolerance || starts[at] == Float.POSITIVE_INFINITY) continue;
+            if (starts[at] < usual - 0.01f || starts[at] <= usual + 0.01f && (reverse ? at > lane : at < lane)) {
+                take(at, span, starts[at], length);
+                return new float[] {at, starts[at]};
             }
         }
-        if (found != null) take((int) found[0], span, found[1], length);
-        return found;
+        return null;
     }
 
-    /** The first place openings of all the run's lanes overlap by {@code length}, or infinity. */
-    private float fits(int lane, int span, int index, float from, float to, float length) {
-        if (index == span) return from;
-        for (float[] opening : openings.get(lane + index)) {
-            float start = Math.max(from, opening[0]), end = Math.min(to, opening[1]);
+    /**
+     * The first place openings of all the run's lanes overlap by {@code length}. A lane's open end counts beside
+     * another lane's opening, and ends alone are the usual placement, not an opening.
+     */
+    private float fits(int lane, int span, int index, float from, float to, float length, boolean closed) {
+        if (index == span) return closed ? from : Float.POSITIVE_INFINITY;
+        List<float[]> list = openings.get(lane + index);
+        for (int o = 0; o <= list.size(); o++) {
+            float start = Math.max(from, o == list.size() ? fill[lane + index] : list.get(o)[0]);
+            float end = o == list.size() ? to : Math.min(to, list.get(o)[1]);
             if (end - start < length - 0.01f) continue;
-            float found = fits(lane, span, index + 1, start, end, length);
+            float found = fits(lane, span, index + 1, start, end, length, closed || o < list.size());
             if (found != Float.POSITIVE_INFINITY) return found;
         }
         return Float.POSITIVE_INFINITY;
@@ -105,6 +115,11 @@ final class RunningPositions {
     private void take(int lane, int span, float start, float length) {
         for (int i = lane; i < lane + span; i++) {
             List<float[]> list = openings.get(i);
+            if (start >= fill[i] - 0.01f) {
+                if (start - fill[i] > 0.01f) list.add(new float[] {fill[i], start});
+                fill[i] = start + length;
+                continue;
+            }
             for (int o = 0; o < list.size(); o++) {
                 float[] opening = list.get(o);
                 if (opening[0] > start + 0.01f || opening[1] < start + length - 0.01f) continue;
