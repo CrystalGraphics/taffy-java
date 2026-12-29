@@ -1322,7 +1322,7 @@ final class TableComputer {
                 boolean has = at < sizes.length;
                 set(col, order++, has ? start(covers, columns, offsets) - x : 0f, 0f,
                         FloatSize.of(has ? width(covers, columns, sizes, spacingX) : 0f,
-                                !has || shut || collapsed(col) ? 0f : columnsHeight));
+                                !has || sizes[at] == 0f || shut || collapsed(col) ? 0f : columnsHeight));
                 at += covers.span;
             }
             column += span;
