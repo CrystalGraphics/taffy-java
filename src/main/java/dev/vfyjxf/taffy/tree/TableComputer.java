@@ -12,6 +12,7 @@ import dev.vfyjxf.taffy.geometry.TaffySize;
 import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.BoxSizing;
 import dev.vfyjxf.taffy.style.TableStyle;
+import dev.vfyjxf.taffy.style.CalcExpression;
 import dev.vfyjxf.taffy.style.TaffyDimension;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -732,7 +733,8 @@ final class TableComputer {
         float min = resolve(style.getMinSize().width, Float.NaN);
         float size = width.isLength() ? width.getValue() : fallback;
         if (!Float.isNaN(size) && !Float.isNaN(min)) size = Math.max(size, min);
-        if (width.isPercent() && width.getValue() > 0f) column.percent = width.getValue() * 100f;
+        float share = percent(width);
+        if (share > 0f) column.percent = share;
         column.min = or(min, 0f);
         column.max = size;
         column.constrained = !Float.isNaN(size);
@@ -758,7 +760,8 @@ final class TableComputer {
             if (width.isLength()) size = Math.max(width.getValue() + box, edges);
             if (style.getMinSize().width.isLength()) min = Math.max(style.getMinSize().width.getValue() + box, edges);
             if (style.getMaxSize().width.isLength()) max = Math.max(style.getMaxSize().width.getValue() + box, edges);
-            if (width.isPercent() && width.getValue() > 0f) column.percent = width.getValue() * 100f;
+            float share = percent(width);
+            if (share > 0f) column.percent = share;
             if (style.getMaxSize().width.isPercent() && !Float.isNaN(column.percent)) {
                 column.percent = Math.min(column.percent, style.getMaxSize().width.getValue() * 100f);
             }
@@ -1411,6 +1414,16 @@ final class TableComputer {
 
     private static float resolve(TaffyDimension dimension, float basis) {
         return dimension.isLength() ? dimension.getValue() : dimension.isPercent() ? dimension.getValue() * basis : Float.NaN;
+    }
+
+    /** The percentage a column or cell's width is: a {@code calc()} with no length in it is one, as in Chrome. NaN if none. */
+    private static float percent(TaffyDimension width) {
+        if (width.isPercent()) return width.getValue() * 100f;
+        if (!width.isCalc()) return Float.NaN;
+        CalcExpression calc = width.getCalcExpression();
+        float share = calc.resolve(100f);
+        // Not a min() or a clamp(), which stop growing with the width
+        return calc.resolve(0f) == 0f && Math.abs(calc.resolve(1_000_000f) - share * 10_000f) < 1f ? share : Float.NaN;
     }
 
     private static float or(float value, float otherwise) {
