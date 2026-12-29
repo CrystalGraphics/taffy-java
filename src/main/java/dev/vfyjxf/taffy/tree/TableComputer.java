@@ -136,7 +136,9 @@ final class TableComputer {
             }
         }
         percentSum = Math.min(percentSum, 100f);
-        if (percentSum > 0f && (inputs.availableSpace().width.isDefinite() || !inAutoCell(node))) {
+        // CrystalGUI: nor does a percentage pull the max-content a flex or grid container asks of its item, as in Chrome
+        boolean item = style.webLayout && inputs.availableSpace().width.isMaxContent() && flexOrGridItem(node);
+        if (percentSum > 0f && !item && (inputs.availableSpace().width.isDefinite() || !inAutoCell(node))) {
             if (others != 0f) gridMax = Math.max(gridMax, percentSum == 100f ? 1_000_000f : 100f / (100f - percentSum) * others);
             gridMax = Math.max(gridMax, percentEstimate);
         }
@@ -1159,6 +1161,13 @@ final class TableComputer {
             if (style.table != null && style.table.part() == TableStyle.Part.CELL) return true;
         }
         return false;
+    }
+
+    private boolean flexOrGridItem(NodeId node) {
+        NodeId parent = tree.getParent(node);
+        if (parent == null) return false;
+        TaffyDisplay display = tree.getStyle(parent).getDisplay();
+        return display == TaffyDisplay.FLEX || display == TaffyDisplay.GRID;
     }
 
     /** Whether a row group takes spacing: an empty one with no height takes none, as in Chrome. */

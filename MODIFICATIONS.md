@@ -486,6 +486,8 @@ from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `row
 - `MeasureFunc.compressible` (a picture): with web layout, its min-content contribution is its edges where its width
   or max-width is a percentage (`LayoutComputer.compressed`), while its own automatic minimum as a flex item stays its
   size (`FlexboxComputer`).
+- **`TableComputer`**: with web layout, a percentage column doesn't widen the max-content a flex or grid container asks
+  of a table that is its item.
 - `TableStyle.baseline`: the baseline cells of a row share the lowest of their first baselines, which can make the row
   taller; `TaffyTree.cellShift` is what the engine adds to everything in a cell. A block container passes its first
   line's up and a flex or grid one synthesizes it; a cell with text in it takes no part, as no text baseline gets here.
