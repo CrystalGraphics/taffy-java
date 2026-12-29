@@ -759,7 +759,8 @@ final class TableComputer {
             TaffyDimension width = style.getSize().width;
             if (width.isLength()) size = Math.max(width.getValue() + box, edges);
             if (style.getMinSize().width.isLength()) min = Math.max(style.getMinSize().width.getValue() + box, edges);
-            if (style.getMaxSize().width.isLength()) max = Math.max(style.getMaxSize().width.getValue() + box, edges);
+            // A minimum past the maximum wins, as everywhere in CSS
+            if (style.getMaxSize().width.isLength()) max = Math.max(style.getMaxSize().width.getValue() + box, Math.max(edges, or(min, 0f)));
             float share = percent(width);
             if (share > 0f) column.percent = share;
             if (style.getMaxSize().width.isPercent() && !Float.isNaN(column.percent)) {
