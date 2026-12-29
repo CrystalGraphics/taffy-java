@@ -478,8 +478,9 @@ public class FlexboxComputer {
     // ---------------------------------------------------------------- flex base sizes
 
     private void determineFlexBaseSizes(List<FlexItem> items, AvailableSpace availableMain, AvailableSpace availableCross) {
-        FloatSize childParent = size(NaN, nodeInnerCross);
         for (FlexItem item : items) {
+            // CrystalGUI: a percentage padding or margin in a row is of the container's width, and counts in the base
+            FloatSize childParent = size(web && isRow && percentEdges(item.style) ? nodeInnerMain : NaN, nodeInnerCross);
             float ratio = item.aspectRatio;
             float minCrossSide = item.minCross, maxCrossSide = item.maxCross;
             float minMainSide = item.minMain, maxMainSide = item.maxMain;

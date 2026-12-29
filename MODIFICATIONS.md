@@ -228,6 +228,8 @@ Min-content, fit-content and the cross axis are unchanged.
   `fit-content` widths are measured. Upstream resolves them to nothing, so they read as `auto`.
 - **`FlexboxComputer.generateFlexItems`** clamps a set cross size by its bounds before laying out from it, so an
   overriding `min-width` or `max-width` decides the height.
+- **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
+  values, so they count in it.
 - **A captioned table as a flex item**, on the web's values, counts its captions on top of a stated `height`, which is its
   grid's alone.
 - **`FlexboxComputer.determineContainerMainSize`**, on the web's values, sizes an auto-height column from its items'
