@@ -230,6 +230,8 @@ Min-content, fit-content and the cross axis are unchanged.
   overriding `min-width` or `max-width` decides the height.
 - **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
   values, so they count in it.
+- **`TableComputer`**, sizing intrinsically a table that an auto-width cell sizes, ignores its percentage columns' pull
+  on the max-content width, as Chrome does.
 - **`TableComputer`** gives an empty row group with no height no border spacing, as Chrome does, and places it before the
   spacing the next group takes.
 - **A table as a flex item** with a stated width or height, on the web's values, is measured: never smaller than what is

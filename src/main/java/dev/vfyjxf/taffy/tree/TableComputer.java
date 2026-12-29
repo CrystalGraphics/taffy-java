@@ -136,7 +136,7 @@ final class TableComputer {
             }
         }
         percentSum = Math.min(percentSum, 100f);
-        if (percentSum > 0f) {
+        if (percentSum > 0f && (inputs.availableSpace().width.isDefinite() || !inAutoCell(node))) {
             if (others != 0f) gridMax = Math.max(gridMax, percentSum == 100f ? 1_000_000f : 100f / (100f - percentSum) * others);
             gridMax = Math.max(gridMax, percentEstimate);
         }
@@ -1144,6 +1144,19 @@ final class TableComputer {
         }
         float fullTotal = total;
         for (Row row : full) row.height += spare * row.height / fullTotal;
+    }
+
+    /**
+     * Whether a cell's content sizes this table with no width set on the way: then its percentages don't widen its
+     * max-content width, as in Chrome.
+     */
+    private boolean inAutoCell(NodeId node) {
+        for (NodeId above = tree.getParent(node); above != null; above = tree.getParent(above)) {
+            TaffyStyle style = tree.getStyle(above);
+            if (!style.getSize().width.isAuto()) return false;
+            if (style.table != null && style.table.part() == TableStyle.Part.CELL) return true;
+        }
+        return false;
     }
 
     /** Whether a row group takes spacing: an empty one with no height takes none, as in Chrome. */
