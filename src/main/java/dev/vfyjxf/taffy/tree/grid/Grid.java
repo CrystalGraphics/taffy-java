@@ -514,7 +514,7 @@ public final class Grid {
             for (int i = 0; i < baselines.length && baselines.length > 1; i++) {
                 GridItem item = row.get(i);
                 item.setBaselineShim(0f);
-                FloatSize area = new FloatSize(item.span(HORIZONTAL).sizedLength(), NaN);
+                FloatSize area = new FloatSize(style.lanes != null ? stackingBasis(HORIZONTAL) : item.span(HORIZONTAL).sizedLength(), NaN);
                 float room = GridItem.room(area.width, item.margins(area.width).width);
                 LayoutOutput output = layout.performChildLayout(item.node, item.known(area), area,
                     new TaffySize<>(AvailableSpace.definite(room), AvailableSpace.minContent()), SizingMode.INHERENT_SIZE,
@@ -667,6 +667,8 @@ public final class Grid {
         LanesStyle lanes = style.lanes;
         AbsoluteAxis axis = lanes.columns() ? HORIZONTAL : VERTICAL, stacking = axis.other();
         GridAxis along = axis(axis), over = axis(stacking);
+        // Row lanes share baselines a lane: the copies make room in the tracks, then the items are shifted where they went
+        if (!lanes.columns()) alignBaselines();
         size(axis);
         float outerAlong = outerSize(axis);
         float contentAlong = Math.max(0f, outerAlong - inset.sumAxes().get(axis));
@@ -726,6 +728,7 @@ public final class Grid {
             spanOf[i] = span;
         }
 
+        if (!lanes.columns()) alignBaselines();
         float used = count == 0 ? 0f : Math.max(0f, positions.longest() - gap);
         float outerStacking = wanted.get(stacking);
         if (Float.isNaN(outerStacking)) outerStacking = used + inset.sumAxes().get(stacking);
