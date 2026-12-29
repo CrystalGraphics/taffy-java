@@ -536,7 +536,13 @@ public class FlexboxComputer {
             }
             if (isNaN(styleMin) && (isRow ? item.overflow.x : item.overflow.y).isScrollContainer()) styleMin = 0f;
             if (isNaN(styleMin)) {
-                float minContent = measureMain(item, knownSize, childParent, size(AvailableSpace.minContent(), itemCrossSpace));
+                // CrystalGUI: a picture's own minimum is its whole size, which only its contribution compresses
+                MeasureFunc own = tree.getMeasureFunc(item.node);
+                boolean compresses = web && own != null && own.compressible()
+                    && (item.style.getSize().width.isPercent() || item.style.getMaxSize().width.isPercent());
+                AvailableSpace least = compresses && !availableMain.isMinContent()
+                    ? AvailableSpace.maxContent() : AvailableSpace.minContent();
+                float minContent = measureMain(item, knownSize, childParent, size(least, itemCrossSpace));
                 styleMin = atLeast(atMost(atMost(minContent, item.sizeMain), maxMainSide), item.pbMain);
             }
             // CrystalGUI: a table is never narrower than what is in it, whatever its min says

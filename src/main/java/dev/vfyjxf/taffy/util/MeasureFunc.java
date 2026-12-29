@@ -44,6 +44,14 @@ public interface MeasureFunc {
     }
 
     /**
+     * CrystalGUI: whether it is a picture that a percentage width or max-width lets shrink to nothing: CSS's
+     * "compressible" replaced elements.
+     */
+    default boolean compressible() {
+        return false;
+    }
+
+    /**
      * CrystalGUI: whether this content flows round the floats of its block formatting context, as CSS's line boxes do,
      * rather than standing beside them as a box of its own.
      */

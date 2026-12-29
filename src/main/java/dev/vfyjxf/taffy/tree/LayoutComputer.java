@@ -356,12 +356,12 @@ public class LayoutComputer {
         // CrystalGUI: an empty grid still has its tracks, which give it its size
         if (childCount == 0 && (display != TaffyDisplay.GRID || tree.getMeasureFunc(node) != null)) {
             // Leaf node - use measure function
-            return computeLeafLayout(node, inputs, style);
+            return compressed(tree.getMeasureFunc(node), inputs, style, computeLeafLayout(node, inputs, style));
         }
         // CrystalGUI: a replaced node is as big as it measures, and its children are laid out in that
         MeasureFunc measure = tree.getMeasureFunc(node);
         if (measure != null && measure.replaced()) {
-            LayoutOutput own = computeLeafLayout(node, inputs, style);
+            LayoutOutput own = compressed(measure, inputs, style, computeLeafLayout(node, inputs, style));
             if (inputs.runMode() == RunMode.PERFORM_LAYOUT) computeContainerLayout(node, inputs.withKnownDimensions(own.size()), style, null);
             return own;
         }
@@ -370,6 +370,21 @@ public class LayoutComputer {
 
     TaffyTree tree() {
         return tree;
+    }
+
+    /**
+     * CrystalGUI: to min-content, a picture whose width or max-width is a percentage is as wide as its edges
+     * (css-sizing-3, "compressible"), as in Chrome.
+     */
+    private static LayoutOutput compressed(MeasureFunc measure, LayoutInput inputs, TaffyStyle style, LayoutOutput own) {
+        if (measure == null || !measure.compressible() || !style.webLayout || inputs.runMode() != RunMode.COMPUTE_SIZE
+                || !inputs.availableSpace().width.isMinContent() || !Float.isNaN(inputs.knownDimensions().width)
+                || !(style.getSize().width.isPercent() || style.getMaxSize().width.isPercent())) {
+            return own;
+        }
+        float basis = inputs.parentSize().width;
+        float edges = Resolve.resolveRectOrZero(style.getPadding(), basis).add(Resolve.resolveRectOrZero(style.getBorder(), basis)).sumAxes().width;
+        return LayoutOutput.fromOuterSize(new FloatSize(edges, own.size().height));
     }
 
     /**
