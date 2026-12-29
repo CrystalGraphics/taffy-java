@@ -1308,7 +1308,8 @@ final class TableComputer {
             }
             float spanned = right - x;
             boolean shut = collapsed(node);
-            set(node, order++, left + x, rowsTop, FloatSize.of(spanned, shut ? 0f : columnsHeight));
+            // CrystalGUI: a column the table has no track for has no box, as in Chrome
+            set(node, order++, left + x, rowsTop, FloatSize.of(spanned, shut || column >= sizes.length ? 0f : columnsHeight));
             int at = column;
             for (NodeId col : inner) {
                 Cell covers = new Cell();
@@ -1317,7 +1318,7 @@ final class TableComputer {
                 boolean has = at < sizes.length;
                 set(col, order++, has ? start(covers, columns, offsets) - x : 0f, 0f,
                         FloatSize.of(has ? width(covers, columns, sizes, spacingX) : 0f,
-                                shut || collapsed(col) ? 0f : columnsHeight));
+                                !has || shut || collapsed(col) ? 0f : columnsHeight));
                 at += covers.span;
             }
             column += span;
