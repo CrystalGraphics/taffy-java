@@ -333,6 +333,23 @@ final class FloatContext {
             widest = Math.max(widest, width);
         }
 
+        /**
+         * What a box that isn't a float adds, {@code width} with its margins: a formatting context of its own sits
+         * beside the floats before it, as in Chromium's {@code ComputeMinMaxSizes}. Ends their line.
+         */
+        float inFlow(float width, boolean ownContext, float marginLeft, float marginRight, TaffyClear clear) {
+            if (clear == TaffyClear.LEFT || clear == TaffyClear.BOTH) left = 0f;
+            if (clear == TaffyClear.RIGHT || clear == TaffyClear.BOTH) right = 0f;
+            float beside = width;
+            if (ownContext && !available.isMinContent()) {
+                beside += (marginLeft > 0f ? Math.max(0f, left - marginLeft) : left)
+                    + (marginRight > 0f ? Math.max(0f, right - marginRight) : right);
+                if (available.isDefinite()) beside = Math.max(Math.min(beside, available.getValue()), width);
+            }
+            left = right = 0f;
+            return beside;
+        }
+
         float result() {
             return available.isDefinite() ? Math.max(Math.min(total, available.getValue()), widest) : total;
         }

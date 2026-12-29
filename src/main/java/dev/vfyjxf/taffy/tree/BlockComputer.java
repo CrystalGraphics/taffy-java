@@ -464,6 +464,11 @@ public class BlockComputer {
                 floats.add(width, item.floating, item.clear);
                 continue;
             }
+            if (floats != null) {
+                float basis = availableWidth.isDefinite() ? availableWidth.getValue() : 0f;
+                width = floats.inFlow(width, !item.isInSameBfc, item.margin.left.resolveOrZero(basis),
+                    item.margin.right.resolveOrZero(basis), item.clear);
+            }
             maxChildWidth = Math.max(maxChildWidth, width);
         }
 
