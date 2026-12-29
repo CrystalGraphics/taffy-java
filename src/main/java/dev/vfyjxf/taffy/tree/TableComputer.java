@@ -241,6 +241,8 @@ final class TableComputer {
         float gridHeight = rowsHeight + spaces + edgeY;
         if (!Float.isNaN(cssHeight)) gridHeight = Math.max(gridHeight, cssHeight);
         gridHeight -= collapseRows(grid.sections, spacingY);
+        // CrystalGUI: as in Chrome, a stated height is still the table's once rows have collapsed
+        if (!Float.isNaN(cssHeight)) gridHeight = Math.max(gridHeight, cssHeight);
         FloatSize size = FloatSize.of(width, gridHeight + captionsHeight);
 
         if (inputs.runMode() == RunMode.PERFORM_LAYOUT) {
@@ -1234,13 +1236,18 @@ final class TableComputer {
             for (int r = 0; r < section.rows.size(); r++) {
                 Row row = section.rows.get(r);
                 float rowX = section.node == null ? left : 0f;
-                float rowY = section.node == null ? y + sectionY : sectionY;
+                // CrystalGUI: a collapsed row stands where the row before it ends, as in Chrome
+                float from = row.collapsed && sectionY > 0f ? sectionY - spacingY : sectionY;
+                float rowY = section.node == null ? y + from : from;
                 for (int i = 0; i < row.cells.size(); i++) {
                     Cell cell = row.cells.get(i);
                     float x = (row.node == null ? rowX : 0f) + start(cell, columns, offsets);
                     float cellWidth = width(cell, columns, sizes, spacingX);
                     float cellY = row.node == null ? rowY : 0f;
                     float stacked = 0f;
+                    // CrystalGUI: as in Chrome, a cell with no width left ends the column before, without its spacing, and
+                    // one that starts in a collapsed row has no height
+                    if (cellWidth == 0f && cell.column > 0 && columns.get(cell.column).collapsed) x -= spacingX;
                     if (cell.own != null) {
                         tree.setCutByCollapse(cell.own, cut(section, r, cell, columns));
                         tree.setCellShift(cell.own, cell.shift);
@@ -1252,7 +1259,9 @@ final class TableComputer {
                                 : FloatSize.of(filled(node, cellWidth), Float.NaN);
                         // Content with no cell of its own has no height to take a percentage of
                         FloatSize within = FloatSize.of(cellWidth, node.equals(cell.own) ? height : Float.NaN);
-                        stacked += put(node, order++, x, cellY + stacked, known, within).height;
+                        // CrystalGUI: a cell is as tall as its rows even where its padding is taller, as a collapsed row's is
+                        float shown = node.equals(cell.own) ? row.collapsed ? 0f : height : Float.NaN;
+                        stacked += put(node, order++, x, cellY + stacked, known, within, shown).height;
                     }
                 }
                 if (row.node != null) set(row.node, order++, rowX, rowY, FloatSize.of(rowWidth, row.height));
@@ -1308,22 +1317,23 @@ final class TableComputer {
     private float placeCaption(NodeId caption, int order, float y, float width, float height) {
         FloatRect margin = margins(caption, width);
         float inside = Math.max(0f, width - margin.left - margin.right);
-        put(caption, order, margin.left, y + margin.top, FloatSize.of(inside, height), FloatSize.of(width, Float.NaN));
+        put(caption, order, margin.left, y + margin.top, FloatSize.of(inside, height), FloatSize.of(width, Float.NaN), Float.NaN);
         return y + margin.top + height + margin.bottom;
     }
 
-    /** Lays a node out in the known size and puts it there. */
-    private FloatSize put(NodeId node, int order, float x, float y, FloatSize known, FloatSize parent) {
+    /** Lays a node out in the known size and puts it there, {@code shown} tall where that is given. */
+    private FloatSize put(NodeId node, int order, float x, float y, FloatSize known, FloatSize parent, float shown) {
         TaffySize<AvailableSpace> space = new TaffySize<>(
                 Float.isNaN(parent.width) ? AvailableSpace.maxContent() : AvailableSpace.definite(parent.width),
                 Float.isNaN(parent.height) ? AvailableSpace.maxContent() : AvailableSpace.definite(parent.height));
         LayoutOutput output = layout.performChildLayout(node, known, parent, space, SizingMode.INHERENT_SIZE, TaffyLine.FALSE);
         TaffyStyle style = tree.getStyle(node);
         float basis = Float.isNaN(parent.width) ? 0f : parent.width;
-        tree.setUnroundedLayout(node, new Layout(order, offset(style, x, y, parent), output.size(), output.contentSize(),
+        FloatSize size = Float.isNaN(shown) ? output.size() : FloatSize.of(output.size().width, shown);
+        tree.setUnroundedLayout(node, new Layout(order, offset(style, x, y, parent), size, output.contentSize(),
                 FloatSize.zero(), Resolve.resolveRectOrZero(style.getBorder(), basis),
                 Resolve.resolveRectOrZero(style.getPadding(), basis), FloatRect.zero()));
-        return output.size();
+        return size;
     }
 
     /** A row, a row group or a column: a rectangle with nothing to lay out of its own. */

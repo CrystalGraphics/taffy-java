@@ -235,6 +235,8 @@ public class BlockComputer {
 
         float alignOffset = alignContentOffset(style.getAlignContent(),
             containerOuterHeight - intrinsicHeight);
+        // CrystalGUI: what a collapsed row or column cut off a cell is cut from its end, as in Chrome
+        if (alignOffset < 0f && tree.cutByCollapse(node)) alignOffset = 0f;
         boolean childrenCollapseThrough = true;
         for (BlockItem item : items) {
             if (item.position == TaffyPosition.ABSOLUTE) {

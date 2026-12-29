@@ -480,7 +480,9 @@ from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `row
   `BlockComputer.placeAbsolute`.
 - `TableStyle.collapsed` (`visibility: collapse`) on a row, a column or a group of either: the table is sized with it,
   then it takes no room and no spacing. `TaffyTree.cutByCollapse` names the cells that lost part of themselves, which
-  the engine clips.
+  the engine clips. As Chrome does: a collapsed row stands where the row before it ends; a cell that starts in one has
+  no height, and one with no width left ends the column before; a stated table height stays the table's; and
+  `BlockComputer` never aligns a cut cell's content above the cell's top.
 - `TableStyle.baseline`: the baseline cells of a row share the lowest of their first baselines, which can make the row
   taller; `TaffyTree.cellShift` is what the engine adds to everything in a cell. A block container passes its first
   line's up and a flex or grid one synthesizes it; a cell with text in it takes no part, as no text baseline gets here.
