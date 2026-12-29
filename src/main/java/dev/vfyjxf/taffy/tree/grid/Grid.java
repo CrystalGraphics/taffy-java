@@ -1,5 +1,7 @@
 package dev.vfyjxf.taffy.tree.grid;
 
+import dev.vfyjxf.taffy.style.GridRepetition;
+import dev.vfyjxf.taffy.style.GridTemplateComponent;
 import dev.vfyjxf.taffy.geometry.AbsoluteAxis;
 import dev.vfyjxf.taffy.geometry.FloatPoint;
 import dev.vfyjxf.taffy.geometry.FloatRect;
@@ -202,6 +204,45 @@ public final class Grid {
         return grid;
     }
 
+    /** Set on the grid that only sizes a lane's intrinsic repeat: every item in every lane, whatever places it. */
+    private boolean probing;
+
+    /**
+     * Sizes the tracks of an intrinsic {@code repeat()} with enough repetitions for every item to span any of them, as
+     * CSS Grid 3 does, so the real grid can count its repetitions.
+     */
+    private void measureRepeat(AbsoluteAxis of, TemplateTracks template) {
+        Grid probe = new Grid(layout, node, inputs, null);
+        probe.probing = true;
+        GridRepetition repeat = template.intrinsic();
+        int widest = 1;
+        GridNames lines = new GridNames(style, columns.template.components, 1, rows.template.components, 1, null, null);
+        for (NodeId child : tree.getChildren(node)) {
+            TaffyLine<GridPlacement> placement = of == HORIZONTAL ? tree.getStyle(child).gridColumn : tree.getStyle(child).gridRow;
+            widest = Math.max(widest, length(lines.resolve(of, placement)));
+        }
+        int tracks = repeat.getTrackCount();
+        probe.axis(of).template.probes = 2 + Math.max(0, widest - 2) / tracks;
+        probe.build();
+        probe.size(of);
+        float[] sizes = new float[tracks];
+        GridAxis along = probe.axis(of);
+        int before = along.counts.before;
+        for (GridTemplateComponent component : template.components) {
+            if (component.isSingle()) before++;
+            else if (component.getRepeat().isAutoRepetition()) break;
+            else before += component.getRepeat().getCount() * component.getRepeat().getTrackCount();
+        }
+        for (int i = 0; i < probe.axis(of).template.repeats * tracks; i++) {
+            int at = 2 * (before + i) + 1;
+            if (at >= along.list.tracks.length) break;
+            GridTrack track = along.list.tracks[at];
+            float size = Float.isInfinite(track.fitContentLimitedGrowthLimit()) ? track.baseSize : track.fitContentLimitedGrowthLimit();
+            sizes[i % tracks] = Math.max(sizes[i % tracks], size);
+        }
+        template.measured = sizes;
+    }
+
     private void build() {
         FloatSize insets = inset.sumAxes();
         for (AbsoluteAxis of : AbsoluteAxis.values()) {
@@ -211,6 +252,7 @@ public final class Grid {
             boolean filled = !Float.isNaN(size) || !Float.isNaN(max.get(of));
             if (Float.isNaN(size)) size = Float.isNaN(max.get(of)) ? min.get(of) : max.get(of);
             size = Math.max(TaffyMath.clamp(size, min.get(of), max.get(of)), paddingBorder.get(of));
+            if (style.lanes != null && !probing && axis.template.intrinsic() != null) measureRepeat(of, axis.template);
             axis.template.resolve(Float.isNaN(size) ? NaN : size - insets.get(of), filled);
         }
         names = new GridNames(style, columns.template.components, columns.template.repeats, rows.template.components,
@@ -256,12 +298,12 @@ public final class Grid {
         int first = 0, last = explicit, widest = 0, unpinned = 0;
         for (GridItem item : items) {
             Placement wanted = item.wanted(axis);
-            if (wanted.isDefinite()) {
+            if (wanted.isDefinite() && !probing) {
                 first = Math.min(first, wanted.firstLine());
                 last = Math.max(last, wanted.lastLine());
             } else {
-                widest = Math.max(widest, wanted.span());
-                unpinned += wanted.span();
+                widest = Math.max(widest, length(wanted));
+                unpinned += length(wanted);
             }
         }
         last = Math.min(Math.max(last, first + widest), TrackCounts.MAX_TRACKS);
@@ -273,17 +315,21 @@ public final class Grid {
         for (GridItem item : stacked) {
             item.wanted(stacking, Placement.lines(0, 1));
             Placement wanted = item.wanted(axis);
-            if (wanted.isDefinite()) {
+            if (wanted.isDefinite() && !probing) {
                 items.add(copy(item, wanted));
                 continue;
             }
-            int span = wanted.span();
+            int span = length(wanted);
             for (int at = first; at + span <= last; at++) {
                 // auto-fit keeps no more tracks than the unpinned items could cover
-                if (autoFit != null && at < autoFit[0] + autoFit[1] && at + span > autoFit[0] && at + span > unpinned) continue;
+                if (autoFit != null && !probing && at < autoFit[0] + autoFit[1] && at + span > autoFit[0] && at + span > unpinned) continue;
                 items.add(copy(item, Placement.lines(at, at + span)));
             }
         }
+    }
+
+    private static int length(Placement wanted) {
+        return wanted.isDefinite() ? wanted.lastLine() - wanted.firstLine() : wanted.span();
     }
 
     private GridItem copy(GridItem item, Placement along) {

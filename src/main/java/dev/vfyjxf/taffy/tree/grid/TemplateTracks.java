@@ -35,6 +35,23 @@ final class TemplateTracks {
         gap = LengthPercentage.ZERO;
     }
 
+    /**
+     * CrystalGUI: what each track of a lane's {@code repeat(auto-fill)} came to, where their own sizes are their
+     * contents'. Null until measured, when it repeats {@link #probes} times instead.
+     */
+    float[] measured;
+    int probes;
+
+    /** CrystalGUI: the auto repetition whose track sizes are their contents', which lanes measure first, or null. */
+    GridRepetition intrinsic() {
+        for (GridTemplateComponent component : components) {
+            if (component.isSingle() || !component.getRepeat().isAutoRepetition()) continue;
+            GridRepetition repeat = component.getRepeat();
+            return repeat.hasFixedComponent() ? null : repeat;
+        }
+        return null;
+    }
+
     /** CrystalGUI: the {@code repeat(auto-fit)} tracks as {@code {first, count}}, or null. */
     int[] autoFit() {
         int before = 0;
@@ -96,9 +113,11 @@ final class TemplateTracks {
             count = fixed;
             return;
         }
-        if (!allFixed) return;
+        boolean probing = !allFixed && measured == null;
+        if (probing && probes == 0) return;
         int tracks = auto.getTrackCount(), room = TrackCounts.MAX_TRACKS - before;
-        repeats = room <= 0 ? 0 : Math.max(1, Math.min(fitting(auto, fixed, size, filled), (room + tracks - 1) / tracks));
+        int fit = probing ? probes : fitting(auto, fixed, size, filled);
+        repeats = room <= 0 ? 0 : Math.max(1, Math.min(fit, (room + tracks - 1) / tracks));
         count = Math.min(TrackCounts.MAX_TRACKS, fixed + tracks * repeats);
     }
 
@@ -109,10 +128,14 @@ final class TemplateTracks {
             if (component.isSingle()) used += component.getSingle().getDefiniteValue(size);
             else if (!component.isAutoRepetition()) used += component.getRepeat().getCount() * sum(component.getRepeat(), size);
         }
-        float gutter = Math.max(0f, GridTrack.resolve(gap, size)), each = sum(auto, size);
+        float gutter = Math.max(0f, GridTrack.resolve(gap, size)), each = measured == null ? sum(auto, size) : 0f;
+        if (measured != null) {
+            for (float track : measured) each += track;
+        }
         used += each + (fixed + auto.getTrackCount() - 1) * gutter;
         if (used > size) return 1;
         float more = (size - used) / (each + auto.getTrackCount() * gutter);
+        if (each + gutter <= 0f) return 1;
         return (int) Math.min(TrackCounts.MAX_TRACKS, (filled ? Math.floor(more) : Math.ceil(more)) + 1);
     }
 
