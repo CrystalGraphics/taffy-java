@@ -360,9 +360,11 @@ public class FlexboxComputer {
             // CrystalGUI: a table's height is its grid's, and its captions add to it: Chrome's item is the two together
             if (web && !isNaN(sized.height) && style.table != null && style.table.part() == TableStyle.Part.TABLE
                     && captioned(child)) {
-                sized = size(sized.width, layoutComputer.measureChildSize(child, size(NaN, NaN), percentSize,
-                        size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), SizingMode.INHERENT_SIZE,
-                        TaffyLine.FALSE).height);
+                // Not through the cache, which would answer with a content measure's height
+                sized = new FloatSize(sized.width, new TableComputer(layoutComputer).compute(child, new LayoutInput(
+                        RunMode.COMPUTE_SIZE, SizingMode.INHERENT_SIZE, RequestedAxis.BOTH, size(NaN, NaN), percentSize,
+                        size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), TaffyLine.FALSE, false),
+                        style).size().height);
             }
             // A keyword bound has no length to resolve against: it's measured
             min = layoutComputer.resolveContentWidth(child, style.getMinSize().width, min, percentSize, innerWidth);
