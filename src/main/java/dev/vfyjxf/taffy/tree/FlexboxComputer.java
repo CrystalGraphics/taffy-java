@@ -697,9 +697,9 @@ public class FlexboxComputer {
                     }
                 }
                 outer = Math.max(availableMain.getValue(), widest + inset);
-            // CrystalGUI: today's layout adds the bases up for any min-content size. On the web's values a column adds
-            // them up however much room it has, as Chrome does: an item's height does not make its column taller
-            } else if (availableMain.isDefinite() || (web && !isRow) || (availableMain.isMinContent() && (isWrap || !web))) {
+            // CrystalGUI: today's layout adds the bases up for any min-content size. Chrome does for a column's max-content
+            // size too, but then a window sized by its content collapses where `height: 0; flex-grow: 1` fills it
+            } else if (availableMain.isDefinite() || (availableMain.isMinContent() && (isWrap || !web))) {
                 float longest = 0f;
                 for (FlexLine line : lines) {
                     float total = gaps(gapMain, line.items.size());

@@ -241,7 +241,8 @@ Min-content, fit-content and the cross axis are unchanged.
 - **A captioned table as a flex item**, on the web's values, counts its captions on top of a stated `height`, which is its
   grid's alone.
 - **`FlexboxComputer.determineContainerMainSize`**, on the web's values, sizes an auto-height column from its items'
-  clamped flex bases, automatic minimum included, whatever room it has: an item's `height` doesn't make it taller.
+  clamped flex bases, automatic minimum included, where the room is definite. Its min-content and max-content sizes
+  still come from what its items hold, so that a window sized by its content doesn't collapse around a filling item.
 - **`FlexboxComputer.determineContainerMainSize`** multiplies by the shrink factor it divided by. With `flex-shrink: 0`
   a negative margin was multiplied by the item's own size, collapsing the container.
 
