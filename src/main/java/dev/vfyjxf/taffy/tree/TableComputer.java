@@ -117,7 +117,9 @@ final class TableComputer {
         }
         edgeX = border.left + border.right + padding.left + padding.right;
         edgeY = border.top + border.bottom + padding.top + padding.bottom;
-        List<Column> columns = columns(grid, table.fixed(), parent, spacingX);
+        // CrystalGUI: as in Chrome, a fixed table with no width of its own lays out as an auto one
+        boolean fixed = table.fixed() && !(style.webLayout && style.getSize().width.isAuto());
+        List<Column> columns = columns(grid, fixed, parent, spacingX);
         int spaced = 0;
         for (Column column : columns) if (!column.mergeable) spaced++;
 
@@ -127,7 +129,7 @@ final class TableComputer {
         float gridMin = 0f, gridMax = 0f, percentEstimate = 0f, others = 0f, percentSum = 0f;
         for (Column column : columns) {
             float min = or(column.min, 0f), max = or(column.max, 0f);
-            gridMin += table.fixed() && column.isFixed() ? max : min;
+            gridMin += fixed && column.isFixed() ? max : min;
             gridMax += max;
             if (column.percent > 0f) {
                 percentSum += column.percent;
@@ -179,7 +181,7 @@ final class TableComputer {
         else width = Math.max(width, gridMin);
         float assignable = Math.max(0f, width - undistributable);
 
-        float[] sizes = table.fixed() ? distributeFixed(assignable, columns) : distributeAuto(assignable, columns, true);
+        float[] sizes = fixed ? distributeFixed(assignable, columns) : distributeAuto(assignable, columns, true);
         float[] offsets = new float[columns.size()];
         float at = 0f;
         for (int i = 0; i < sizes.length; i++) {

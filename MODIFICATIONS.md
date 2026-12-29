@@ -492,6 +492,7 @@ from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `row
   minimum.
 - **`TableComputer`** puts what is neither a row nor a cell, directly in a row group, in an anonymous cell.
 - **`TableComputer`** takes a linear `calc()` with no length on a column or cell as a percentage.
+- **`TableComputer`**: with web layout, `table-layout: fixed` on a table with no width lays out as auto, as in Chrome.
 - `TableStyle.baseline`: the baseline cells of a row share the lowest of their first baselines, which can make the row
   taller; `TaffyTree.cellShift` is what the engine adds to everything in a cell. A block container passes its first
   line's up and a flex or grid one synthesizes it; a cell with text in it takes no part, as no text baseline gets here.
