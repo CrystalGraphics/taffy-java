@@ -360,13 +360,14 @@ public class FlexboxComputer {
             // CrystalGUI: a table is never smaller than what is in it, and its captions add to its height, which is its
             // grid's alone. Chrome's item is the size the table comes to
             if (web && style.table != null && style.table.part() == TableStyle.Part.TABLE
-                    && (!isNaN(sized.width) || !isNaN(sized.height))) {
+                    && (!isNaN(sized.width) || !isNaN(sized.height) || !isNaN(max.width))) {
                 // Not through the cache, which would answer with a content measure's size
                 FloatSize used = new TableComputer(layoutComputer).compute(child, new LayoutInput(
                         RunMode.COMPUTE_SIZE, SizingMode.INHERENT_SIZE, RequestedAxis.BOTH, size(NaN, NaN), percentSize,
                         size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), TaffyLine.FALSE, false),
                         style).size();
                 sized = new FloatSize(isNaN(sized.width) ? NaN : used.width, isNaN(sized.height) ? NaN : used.height);
+                if (used.width > max.width) max = new FloatSize(used.width, max.height);
             }
             // A keyword bound has no length to resolve against: it's measured
             min = layoutComputer.resolveContentWidth(child, style.getMinSize().width, min, percentSize, innerWidth);

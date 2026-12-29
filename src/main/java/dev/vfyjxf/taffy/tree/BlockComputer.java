@@ -445,7 +445,9 @@ public class BlockComputer {
         for (BlockItem item : items) {
             if (item.position == TaffyPosition.ABSOLUTE) continue;
 
-            FloatSize knownDimensions = maybeClamp(item.size, item.minSize, item.maxSize);
+            // CrystalGUI: a table applies its own widths, and no max-width takes it under its content
+            FloatSize knownDimensions = item.style.webLayout && item.style.table != null
+                ? new FloatSize(NaN, NaN) : maybeClamp(item.size, item.minSize, item.maxSize);
             float marginSum = resolveMarginSumOrZero(item.margin, availableWidth.isDefinite() ? availableWidth.getValue() : NaN);
 
             float width = knownDimensions.width;
