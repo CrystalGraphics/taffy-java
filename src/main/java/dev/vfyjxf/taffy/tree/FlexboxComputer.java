@@ -178,7 +178,22 @@ public class FlexboxComputer {
         // CrystalGUI: today's layout resolves percentages against any height it was handed
         boolean heightIsDefinite = !style.webLayout || inputs.heightIsDefinite() || isNaN(known.height);
         computeConstants(node, style, width, height, heightIsDefinite, min, max, padding);
-        return computeFlex(node, inputs, width, height);
+        LayoutOutput output = computeFlex(node, inputs, width, height);
+        // CrystalGUI: a column as wide as its content read a percentage padding or margin as 0 while sizing it, and
+        // Chrome resolves it against that width once it has it
+        if (web && !isRow && isNaN(width) && percentEdges(node)) {
+            width = output.size().width;
+            computeConstants(node, style, width, height, heightIsDefinite, min, max, padding);
+            output = computeFlex(node, inputs, width, height);
+        }
+        return output;
+    }
+
+    private boolean percentEdges(NodeId node) {
+        for (NodeId child : tree.getChildren(node)) {
+            if (percentEdges(tree.getStyle(child))) return true;
+        }
+        return false;
     }
 
     private void computeConstants(NodeId node, TaffyStyle style, float width, float height, boolean heightIsDefinite,
@@ -692,13 +707,16 @@ public class FlexboxComputer {
 
     private static boolean percentEdges(List<FlexItem> items) {
         for (FlexItem item : items) {
-            TaffyRect<LengthPercentage> padding = item.style.getPadding();
-            TaffyRect<LengthPercentageAuto> margin = item.style.getMargin();
-            if (padding.left.isPercent() || padding.right.isPercent() || padding.top.isPercent() || padding.bottom.isPercent()
-                    || margin.left.isPercent() || margin.right.isPercent() || margin.top.isPercent()
-                    || margin.bottom.isPercent()) return true;
+            if (percentEdges(item.style)) return true;
         }
         return false;
+    }
+
+    private static boolean percentEdges(TaffyStyle style) {
+        TaffyRect<LengthPercentage> padding = style.getPadding();
+        TaffyRect<LengthPercentageAuto> margin = style.getMargin();
+        return padding.left.isPercent() || padding.right.isPercent() || padding.top.isPercent() || padding.bottom.isPercent()
+                || margin.left.isPercent() || margin.right.isPercent() || margin.top.isPercent() || margin.bottom.isPercent();
     }
 
     private float basisLength(FlexItem item) {
