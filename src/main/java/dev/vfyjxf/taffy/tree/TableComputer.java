@@ -754,6 +754,11 @@ final class TableComputer {
             minContent = Math.max(minContent, measure(node, unknown, unknown, AvailableSpace.minContent(), AvailableSpace.maxContent(), mode).width);
             maxContent = Math.max(maxContent, measure(node, unknown, unknown, AvailableSpace.maxContent(), AvailableSpace.maxContent(), mode).width);
         }
+        if (style != null && cell.nodes.contains(cell.own)) {
+            float length = calcLength(style.getPadding().left) + calcLength(style.getPadding().right);
+            minContent += length;
+            maxContent += length;
+        }
         Column column = new Column();
         float size = Float.NaN, min = Float.NaN, max = Float.NaN;
         if (style != null) {
@@ -1286,7 +1291,9 @@ final class TableComputer {
                         FloatSize known = node.equals(cell.own) ? FloatSize.of(cellWidth, height)
                                 : FloatSize.of(filled(node, cellWidth), Float.NaN);
                         // Content with no cell of its own has no height to take a percentage of
-                        FloatSize within = FloatSize.of(cellWidth, node.equals(cell.own) ? height : Float.NaN);
+                        // A cell's own percentage padding is of the table inside its outer spacing
+                        boolean padded = node.equals(cell.own) && percentPadding(tree.getStyle(node));
+                        FloatSize within = FloatSize.of(padded ? rowWidth : cellWidth, node.equals(cell.own) ? height : Float.NaN);
                         // CrystalGUI: a cell is as tall as its rows even where its padding is taller, as a collapsed row's is
                         float shown = node.equals(cell.own) ? row.collapsed ? 0f : height : Float.NaN;
                         stacked += put(node, order++, x, cellY + stacked, known, within, shown).height;
@@ -1358,7 +1365,8 @@ final class TableComputer {
         LayoutOutput output = layout.performChildLayout(node, known, parent, space, SizingMode.INHERENT_SIZE, TaffyLine.FALSE);
         TaffyStyle style = tree.getStyle(node);
         float basis = Float.isNaN(parent.width) ? 0f : parent.width;
-        FloatSize size = Float.isNaN(shown) ? output.size() : FloatSize.of(output.size().width, shown);
+        // A cell is as wide as its columns, whatever its padding comes to
+        FloatSize size = Float.isNaN(shown) ? output.size() : FloatSize.of(known.width, shown);
         tree.setUnroundedLayout(node, new Layout(order, offset(style, x, y, parent), size, output.contentSize(),
                 FloatSize.zero(), Resolve.resolveRectOrZero(style.getBorder(), basis),
                 Resolve.resolveRectOrZero(style.getPadding(), basis), FloatRect.zero()));
@@ -1413,6 +1421,18 @@ final class TableComputer {
     private static float verticalEdges(TaffyStyle style, float basis) {
         FloatRect border = Resolve.resolveRectOrZero(style.getBorder(), basis), padding = Resolve.resolveRectOrZero(style.getPadding(), basis);
         return border.top + border.bottom + padding.top + padding.bottom;
+    }
+
+    private static boolean percentPadding(TaffyStyle style) {
+        TaffyRect<LengthPercentage> padding = style.getPadding();
+        return padding.left.isPercent() || padding.left.isCalc() || padding.right.isPercent() || padding.right.isCalc();
+    }
+
+    /** The length in a {@code calc()} padding with a percentage, which a measure with no width reads as nothing. */
+    private static float calcLength(LengthPercentage padding) {
+        if (!padding.isCalc()) return 0f;
+        CalcExpression calc = padding.getCalcExpression();
+        return calc.resolve(0f) == calc.resolve(100f) ? 0f : calc.resolve(0f);
     }
 
     private static float resolve(TaffyDimension dimension, float basis) {

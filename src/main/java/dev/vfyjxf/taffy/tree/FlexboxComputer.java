@@ -182,7 +182,9 @@ public class FlexboxComputer {
         LayoutOutput output = computeFlex(node, inputs, width, height);
         // CrystalGUI: a column as wide as its content read a percentage padding or margin as 0 while sizing it, and
         // Chrome resolves it against that width once it has it
-        if (web && !isRow && isNaN(width) && percentEdges(node)) {
+        // A table cell's columns read them as 0
+        boolean cell = style.table != null && style.table.part() == TableStyle.Part.CELL;
+        if (web && !isRow && isNaN(width) && !cell && percentEdges(node)) {
             width = output.size().width;
             computeConstants(node, style, width, height, heightIsDefinite, min, max, padding);
             output = computeFlex(node, inputs, width, height);

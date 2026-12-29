@@ -234,8 +234,11 @@ Min-content, fit-content and the cross axis are unchanged.
   on the max-content width, as Chrome does.
 - **`TableComputer`** gives an empty row group with no height no border spacing, as Chrome does, and places it before the
   spacing the next group takes.
-- **A table as a flex item** with a stated width or height, on the web's values, is measured: never smaller than what is
-  in it, and its captions add to its `height`, which is its grid's alone.
+- **A table as a flex item** with a stated width, height or `max-width`, on the web's values, is measured: never smaller
+  than what is in it, and its captions add to its `height`, which is its grid's alone. A block's intrinsic width asks a
+  table for its own too, unclamped.
+- **A table cell's percentage padding** reads as 0 while columns are sized (a `calc()`'s length still counts), then is of
+  the table's width inside its outer spacing. The cell stays as wide as its columns.
 - **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
   values, so they count in it.
 - **A captioned table as a flex item**, on the web's values, counts its captions on top of a stated `height`, which is its
