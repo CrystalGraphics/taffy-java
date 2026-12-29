@@ -20,6 +20,7 @@ import dev.vfyjxf.taffy.style.Overflow;
 import dev.vfyjxf.taffy.style.TaffyDimension;
 import dev.vfyjxf.taffy.style.TaffyDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import dev.vfyjxf.taffy.style.TableStyle;
 import dev.vfyjxf.taffy.style.TaffyStyle;
 import dev.vfyjxf.taffy.util.ContentSizeUtil;
 import dev.vfyjxf.taffy.util.MeasureFunc;
@@ -356,6 +357,13 @@ public class FlexboxComputer {
             FloatSize sized = borderBox(Resolve.maybeResolveSize(style.getSize(), percentSize), item.aspectRatio, adjustment);
             FloatSize min = add(Resolve.maybeResolveSize(style.getMinSize(), percentSize), adjustment);
             FloatSize max = add(Resolve.maybeResolveSize(style.getMaxSize(), percentSize), adjustment);
+            // CrystalGUI: a table's height is its grid's, and its captions add to it: Chrome's item is the two together
+            if (web && !isNaN(sized.height) && style.table != null && style.table.part() == TableStyle.Part.TABLE
+                    && captioned(child)) {
+                sized = size(sized.width, layoutComputer.measureChildSize(child, size(NaN, NaN), percentSize,
+                        size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), SizingMode.INHERENT_SIZE,
+                        TaffyLine.FALSE).height);
+            }
             // A keyword bound has no length to resolve against: it's measured
             min = layoutComputer.resolveContentWidth(child, style.getMinSize().width, min, percentSize, innerWidth);
             max = layoutComputer.resolveContentWidth(child, style.getMaxSize().width, max, percentSize, innerWidth);
@@ -455,6 +463,14 @@ public class FlexboxComputer {
         return isRow
             ? isStretched(item, crossStyle(item)) || !isNaN(item.sizeCross)
             : hasDefiniteMain || item.basisIsDefinite;
+    }
+
+    private boolean captioned(NodeId table) {
+        for (NodeId child : tree.getChildren(table)) {
+            TaffyStyle style = tree.getStyle(child);
+            if (style.table != null && style.table.part() == TableStyle.Part.CAPTION) return true;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- flex base sizes
