@@ -513,3 +513,5 @@ its own, so a page of thousands of them took time with the square of its size.
 
 `TaffyTree.insetBasis` keeps, for each node, the size its percentage insets were of at its last layout, NaN where they
 were of nothing. CrystalGUI moves a box whose insets alone changed by it, with no layout.
+
+- **Grid lanes** (`LanesStyle`, `tree/grid/RunningPositions`, `Grid.stack`): a grid-lanes container sizes its tracks with a copy of each unpinned item in every lane it could start in, then stacks the items, as Chromium's `GridLanesLayoutAlgorithm` does (BSD-3-Clause).

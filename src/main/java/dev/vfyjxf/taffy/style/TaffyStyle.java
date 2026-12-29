@@ -36,6 +36,10 @@ public final class TaffyStyle {
 
     /** CrystalGUI: this node's part in a table, in the web layout; null outside one. */
     public TableStyle table;
+    // CrystalGUI: set on a grid-lanes container
+    public LanesStyle lanes;
+    // CrystalGUI: justify-self was written as normal, or auto: along a row lane it then doesn't stretch
+    public boolean justifySelfNormal;
 
     /** CrystalGUI: how many columns a table's cell or column covers, and how many rows a cell does, at least 1 each. */
     public int columnSpan = 1, rowSpan = 1;
@@ -512,6 +516,8 @@ public final class TaffyStyle {
         copy.display = this.display;
         copy.itemIsTable = this.itemIsTable;
         copy.table = this.table;
+        copy.lanes = this.lanes;
+        copy.justifySelfNormal = this.justifySelfNormal;
         copy.columnSpan = this.columnSpan;
         copy.rowSpan = this.rowSpan;
         copy.itemIsReplaced = this.itemIsReplaced;

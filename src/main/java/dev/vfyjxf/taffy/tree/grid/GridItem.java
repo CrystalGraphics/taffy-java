@@ -89,6 +89,24 @@ final class GridItem {
         return parent == null ? AlignItems.AUTO : parent;
     }
 
+    // CrystalGUI: the length a lane item is stretched to along its stacking axis, or NaN
+    float laneRoom = Float.NaN;
+    // CrystalGUI: the container's content size along the stacking axis, set on the copies that size a lane's tracks
+    float laneBasis = Float.NaN;
+
+    GridSpan columns() {
+        return columns;
+    }
+
+    GridSpan rows() {
+        return rows;
+    }
+
+    void wanted(AbsoluteAxis axis, Placement wanted) {
+        if (axis == HORIZONTAL) wantedColumns = wanted;
+        else wantedRows = wanted;
+    }
+
     GridSpan span(AbsoluteAxis axis) {
         return axis == HORIZONTAL ? columns : rows;
     }
@@ -156,7 +174,7 @@ final class GridItem {
             GridTrack track = across.list.tracks[i];
             sum += across.list.estimate(track) + track.alignmentAdjustment;
         }
-        size.set(axis.other(), sum);
+        size.set(axis.other(), Float.isNaN(laneBasis) ? sum : laneBasis);
         return areaSize = size;
     }
 

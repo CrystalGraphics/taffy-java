@@ -9,6 +9,14 @@ final class Placement {
     private int endKind = AUTO;
     int start;
     int end;
+    /** CrystalGUI: a place between two lines. */
+    static Placement lines(int start, int end) {
+        Placement placement = new Placement();
+        placement.startLine(start);
+        placement.endLine(end);
+        return placement;
+    }
+
     void startLine(int line) {
         startKind = LINE;
         start = line;

@@ -13,6 +13,7 @@ import dev.vfyjxf.taffy.style.AvailableSpace;
 import dev.vfyjxf.taffy.style.BoxGenerationMode;
 import dev.vfyjxf.taffy.style.BoxSizing;
 import dev.vfyjxf.taffy.style.GridPlacement;
+import dev.vfyjxf.taffy.style.LanesStyle;
 import dev.vfyjxf.taffy.style.LengthPercentageAuto;
 import dev.vfyjxf.taffy.style.Overflow;
 import dev.vfyjxf.taffy.style.SubgridLineNames;
@@ -63,6 +64,8 @@ public final class Grid {
 
     private static final TaffyLine<Boolean> NO_COLLAPSE = new TaffyLine<>(false, false);
 
+    /** The height the style gives, or NaN: unlike {@code outer}, not one the parent passed back. */
+    private final float definiteHeight;
     private final LayoutComputer layout;
     private final TaffyTree tree;
     private final NodeId node;
@@ -128,6 +131,8 @@ public final class Grid {
         wanted = new FloatSize(Float.isNaN(known.width) ? preferred.width : known.width,
             Float.isNaN(known.height) ? preferred.height : known.height);
         outer = limited(wanted);
+        FloatSize styled = resolve(style.getSize(), parent, adjustment);
+        definiteHeight = Float.isNaN(styled.height) ? Float.NaN : limited(styled).height;
         FloatSize insets = inset.sumAxes();
         innerMin = Resolve.maybeSubSize(min, insets);
         innerMax = Resolve.maybeSubSize(max, insets);
@@ -159,7 +164,8 @@ public final class Grid {
 
     private GridAxis axis(AbsoluteAxis of, SubgridAxis inherited) {
         boolean across = of == HORIZONTAL;
-        TemplateTracks template = new TemplateTracks(style, of);
+        TemplateTracks template = style.lanes != null && style.lanes.columns() != across
+            ? new TemplateTracks(style) : new TemplateTracks(style, of);
         GridAxis axis = new GridAxis(of, template);
         axis.gapNormal = across ? style.columnGapNormal : style.rowGapNormal;
         SubgridLineNames own = across ? style.gridTemplateColumnsSubgrid : style.gridTemplateRowsSubgrid;
@@ -219,9 +225,11 @@ public final class Grid {
             GridItem item = new GridItem(child, childStyle, i, style.getAlignItems(), style.justifyItems, opposes(child));
             item.wantedColumns = wanted(columns, item, childStyle.gridColumn, childStyle.gridTemplateColumnsSubgrid);
             item.wantedRows = wanted(rows, item, childStyle.gridRow, childStyle.gridTemplateRowsSubgrid);
+            if (style.lanes != null) item.columns().subgrid = item.rows().subgrid = false;
             anySubgrids |= item.isSubgrid();
             items.add(item);
         }
+        if (style.lanes != null) spread(style.lanes.columns() ? columns : rows, style.lanes.columns() ? explicitColumns : explicitRows);
         Set<AbsoluteAxis> shared = EnumSet.noneOf(AbsoluteAxis.class);
         if (columns.inherited != null) shared.add(HORIZONTAL);
         if (rows.inherited != null) shared.add(VERTICAL);
@@ -236,6 +244,64 @@ public final class Grid {
         for (GridItem item : items) {
             if (item.isSubgrid()) item.grid = of(this, item, handed(item, Map.of()));
         }
+    }
+
+    /**
+     * CrystalGUI: a grid-lanes container sizes its tracks with a copy of each unpinned item in every place it could go,
+     * as Chromium's virtual items do. The items themselves are kept aside, to be stacked once the tracks are sized.
+     */
+    private void spread(GridAxis lanes, int explicit) {
+        AbsoluteAxis axis = lanes.axis, stacking = axis.other();
+        int first = 0, last = explicit, widest = 0, unpinned = 0;
+        for (GridItem item : items) {
+            Placement wanted = item.wanted(axis);
+            if (wanted.isDefinite()) {
+                first = Math.min(first, wanted.firstLine());
+                last = Math.max(last, wanted.lastLine());
+            } else {
+                widest = Math.max(widest, wanted.span());
+                unpinned += wanted.span();
+            }
+        }
+        last = Math.min(Math.max(last, first + widest), TrackCounts.MAX_TRACKS);
+        int[] autoFit = lanes.template.autoFit();
+        stacked = new ArrayList<>(items);
+        items.clear();
+        for (GridItem item : stacked) {
+            item.wanted(stacking, Placement.lines(0, 1));
+            Placement wanted = item.wanted(axis);
+            if (wanted.isDefinite()) {
+                items.add(copy(item, wanted));
+                continue;
+            }
+            int span = wanted.span();
+            for (int at = first; at + span <= last; at++) {
+                // auto-fit keeps no more tracks than the unpinned items could cover
+                if (autoFit != null && at < autoFit[0] + autoFit[1] && at + span > autoFit[0] && at + span > unpinned) continue;
+                items.add(copy(item, Placement.lines(at, at + span)));
+            }
+        }
+    }
+
+    private GridItem copy(GridItem item, Placement along) {
+        AbsoluteAxis axis = style.lanes.columns() ? HORIZONTAL : VERTICAL;
+        // Its size is measured as it will be along the stacking axis, where it isn't stretched
+        GridItem copy = new GridItem(item.node, item.style, item.order,
+            axis == VERTICAL ? style.getAlignItems() : AlignItems.START,
+            axis == HORIZONTAL ? style.justifyItems : AlignItems.START, opposes(item.node));
+        copy.laneBasis = stackingBasis(axis.other());
+        copy.wanted(axis, along);
+        copy.wanted(axis.other(), item.wanted(axis.other()));
+        return copy;
+    }
+
+    /**
+     * The content size items resolve their stacking percentages against, or NaN: a height the style gives, or a width
+     * however it came, as a block's is.
+     */
+    private float stackingBasis(AbsoluteAxis stacking) {
+        float size = stacking == HORIZONTAL ? outer.width : definiteHeight;
+        return Float.isNaN(size) ? Float.NaN : Math.max(0f, size - inset.sumAxes().get(stacking));
     }
 
     private int explicit(GridAxis axis) {
@@ -307,6 +373,7 @@ public final class Grid {
     private void size(AbsoluteAxis axis) {
         GridAxis along = axis(axis), across = axis(axis.other());
         if (!along.ownsTracks()) return;
+        if (style.lanes != null && style.lanes.columns() != (axis == HORIZONTAL)) return;
         List<GridItem> all = items;
         float[] edges = null;
         if (anySubgrids) {
@@ -513,6 +580,7 @@ public final class Grid {
 
         build();
         hand();
+        if (style.lanes != null) return stack(measuring);
         alignColumnBaselines();
         size(HORIZONTAL);
         if (Float.isNaN(columns.list.innerSize)) columns.list.innerSize = columns.list.total();
@@ -534,6 +602,172 @@ public final class Grid {
         if (tree.watchingGridTracks(node)) tree.setGridTracks(node, trackLines());
         return new LayoutOutput(size, contentSize(), new FloatPoint(NaN, baseline()), CollapsibleMarginSet.ZERO,
             CollapsibleMarginSet.ZERO, false, new FloatPoint(NaN, lastBaseline()));
+    }
+
+    // Grid lanes
+
+    /** The items of a grid-lanes container, in order: {@link #items} holds the copies its tracks were sized with. */
+    private List<GridItem> stacked;
+
+    /** Set while a measuring run stacks the items, which must leave their layouts alone. */
+    private boolean measuringLanes;
+    private float measuredLength;
+
+    private LayoutOutput stack(boolean measuring) {
+        measuringLanes = measuring;
+        LanesStyle lanes = style.lanes;
+        AbsoluteAxis axis = lanes.columns() ? HORIZONTAL : VERTICAL, stacking = axis.other();
+        GridAxis along = axis(axis), over = axis(stacking);
+        size(axis);
+        float outerAlong = outerSize(axis);
+        float contentAlong = Math.max(0f, outerAlong - inset.sumAxes().get(axis));
+        along.list.innerSize = contentAlong;
+        if (Float.isNaN(outer.get(axis)) && along.list.usesPercentage()) {
+            forget(axis);
+            size(axis);
+        }
+        align(along, contentAlong);
+
+        // The items in place of their copies, and the lanes' own origin
+        items.clear();
+        items.addAll(stacked);
+        float[] sizes = new float[along.list.tracks.length / 2];
+        boolean[] collapsed = new boolean[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            GridTrack track = along.list.tracks[2 * i + 1];
+            sizes[i] = track.baseSize;
+            collapsed[i] = track.collapsed;
+        }
+        float tolerance = Float.isNaN(lanes.tolerancePercent()) ? lanes.tolerance() : lanes.tolerancePercent() * contentAlong;
+        RunningPositions positions = new RunningPositions(sizes, collapsed, tolerance, lanes.trackReverse(), lanes.dense());
+
+        float known = outer.get(stacking);
+        float fixed = Float.isNaN(known) ? Float.NaN : Math.max(0f, known - inset.sumAxes().get(stacking));
+        float gap = Math.max(0f, GridTrack.resolve(stacking == HORIZONTAL ? style.getGap().width : style.getGap().height,
+            Float.isNaN(fixed) ? 0f : fixed));
+
+        float basis = stackingBasis(stacking);
+        float alongStart = axis == HORIZONTAL
+            ? rightToLeft ? outerAlong - inset.right - firstTrack(along) : inset.left + firstTrack(along)
+            : bottomUp ? outerAlong - inset.bottom - firstTrack(along) : inset.top + firstTrack(along);
+        along.list.origin(alongStart, axis == HORIZONTAL ? rightToLeft : bottomUp);
+
+        int count = items.size();
+        int[] laneOf = new int[count], spanOf = new int[count];
+        float[] at = new float[count], length = new float[count];
+        for (int i = 0; i < count; i++) {
+            GridItem item = items.get(i);
+            Placement wanted = item.wanted(axis);
+            boolean pinned = wanted.isDefinite();
+            int span = Math.max(1, Math.min(pinned ? wanted.lastLine() - wanted.firstLine() : wanted.span(), sizes.length));
+            int lane = pinned ? Math.max(0, Math.min(sizes.length - span, along.counts.indexOf(wanted.firstLine()) / 2))
+                : positions.choose(span);
+            length[i] = lay(item, along, over, lane, span, basis, Float.NaN);
+            float[] earlier = positions.opening(lane, span, length[i] + gap, pinned);
+            if (earlier != null) {
+                if ((int) earlier[0] != lane) {
+                    lane = (int) earlier[0];
+                    length[i] = lay(item, along, over, lane, span, basis, Float.NaN);
+                }
+                at[i] = earlier[1];
+            } else {
+                at[i] = positions.add(lane, span, Math.max(0f, length[i] + gap), pinned);
+            }
+            laneOf[i] = lane;
+            spanOf[i] = span;
+        }
+
+        float used = count == 0 ? 0f : Math.max(0f, positions.longest() - gap);
+        float outerStacking = wanted.get(stacking);
+        if (Float.isNaN(outerStacking)) outerStacking = used + inset.sumAxes().get(stacking);
+        outerStacking = Math.max(TaffyMath.clamp(outerStacking, min.get(stacking), max.get(stacking)), paddingBorder.get(stacking));
+        float content = Math.max(0f, outerStacking - inset.sumAxes().get(stacking));
+        FloatSize size = lanes.columns() ? new FloatSize(outerAlong, outerStacking) : new FloatSize(outerStacking, outerAlong);
+        if (measuring) return LayoutOutput.fromOuterSize(size);
+
+        float shift = shifted(stacking, content - used);
+        boolean reversed = lanes.fillReverse() ^ (stacking == HORIZONTAL ? rightToLeft : bottomUp);
+        float near = stacking == HORIZONTAL ? inset.left : inset.top;
+        float first = Float.NaN, last = Float.NaN;
+        for (int i = 0; i < count; i++) {
+            GridItem item = items.get(i);
+            // The room between it and the next item of its lanes, or the end
+            float end = at[i] + length[i], next = Float.POSITIVE_INFINITY;
+            for (int j = 0; j < count; j++) {
+                if (j != i && laneOf[j] < laneOf[i] + spanOf[i] && laneOf[i] < laneOf[j] + spanOf[j] && at[j] >= end - 0.01f) {
+                    next = Math.min(next, at[j] - gap);
+                }
+            }
+            float free = Math.max(0f, (next == Float.POSITIVE_INFINITY ? content - shift : next) - end);
+            AlignItems alignment = stacking == VERTICAL ? item.alignSelf : item.justifySelf;
+            float position = at[i], room = length[i];
+            if (alignment == AlignItems.STRETCH && stretchable(item, stacking) && free > 0f
+                && !(stacking == HORIZONTAL && item.style.justifySelfNormal)) {
+                room += free;
+                lay(item, along, over, laneOf[i], spanOf[i], basis, room);
+            } else {
+                lay(item, along, over, laneOf[i], spanOf[i], basis, Float.NaN);
+                if (alignment == AlignItems.CENTER) position += free / 2f;
+                else if (alignment == AlignItems.END || alignment == AlignItems.FLEX_END) position += free;
+            }
+            float physical = near + (reversed ? content - shift - position - room : position + shift);
+            Layout placed = tree.getUnroundedLayout(item.node);
+            if (stacking == HORIZONTAL) {
+                placed.location().x += physical;
+            } else {
+                placed.location().y += physical;
+                item.containerBaseline += physical;
+                item.containerLastBaseline += physical;
+                if (at[i] <= 0.01f) first = Float.isNaN(first) ? item.containerBaseline : Math.min(first, item.containerBaseline);
+                if (next == Float.POSITIVE_INFINITY) {
+                    last = Float.isNaN(last) ? item.containerLastBaseline : Math.max(last, item.containerLastBaseline);
+                }
+            }
+        }
+        over.list.origin(stacking == HORIZONTAL ? rightToLeft ? size.width - inset.right : inset.left
+            : bottomUp ? size.height - inset.bottom : inset.top, stacking == HORIZONTAL ? rightToLeft : bottomUp);
+        placeRest(size);
+        if (tree.watchingGridTracks(node)) tree.setGridTracks(node, trackLines());
+        return new LayoutOutput(size, contentSize(), new FloatPoint(NaN, lanes.columns() ? first : baseline()),
+            CollapsibleMarginSet.ZERO, CollapsibleMarginSet.ZERO, false,
+            new FloatPoint(NaN, lanes.columns() ? last : lastBaseline()));
+    }
+
+    /** Lays a lane item out at the start of the stacking axis, and returns how long it is there, margins included. */
+    private float lay(GridItem item, GridAxis along, GridAxis over, int lane, int span, float basis, float stretched) {
+        int line = lane - along.counts.before;
+        item.span(along.axis).place(line, line + span);
+        item.span(over.axis).place(0, 1);
+        along.cover(item);
+        over.cover(item);
+        item.laneRoom = stretched;
+        float extent = along.list.extent(item.span(along.axis));
+        float position = along.list.physical(along.list.tracks[item.span(along.axis).from + 1].position);
+        boolean columns = along.axis == HORIZONTAL;
+        if (columns ? rightToLeft : bottomUp) position -= extent;
+        place(item, columns ? position : 0f, columns ? 0f : position,
+            columns ? new FloatSize(extent, basis) : new FloatSize(basis, extent), false);
+        if (measuringLanes) return measuredLength;
+        Layout placed = tree.getUnroundedLayout(item.node);
+        return columns ? placed.size().height + placed.margin().top + placed.margin().bottom
+            : placed.size().width + placed.margin().left + placed.margin().right;
+    }
+
+    private static boolean stretchable(GridItem item, AbsoluteAxis axis) {
+        TaffySize<TaffyDimension> size = item.style.getSize();
+        return (axis == HORIZONTAL ? size.width : size.height).isAuto();
+    }
+
+    /** How far {@code justify-content} or {@code align-content} moves the whole stack. */
+    private float shifted(AbsoluteAxis stacking, float free) {
+        AlignContent alignment = alignment(stacking);
+        if (free < 0f && safe(stacking)) return 0f;
+        return switch (alignment) {
+            case END, FLEX_END -> free;
+            case CENTER -> free / 2f;
+            case SPACE_AROUND, SPACE_EVENLY -> Math.max(0f, free) / 2f;
+            default -> 0f;
+        };
     }
 
     private FloatSize content(FloatSize size) {
@@ -662,14 +896,26 @@ public final class Grid {
         AlignItems justify = alignment(item.justifySelf, absolute || !Float.isNaN(size.width) || keywordWidth || style.getItemIsReplaced());
         AlignItems align = alignment(item.alignSelf, absolute || !Float.isNaN(size.height) || keywordHeight
             || !Float.isNaN(ratio) || style.getItemIsReplaced());
+        // CrystalGUI: a lane item only fills its stacking axis when told to
+        AbsoluteAxis stacking = this.style.lanes == null || absolute ? null : this.style.lanes.columns() ? VERTICAL : HORIZONTAL;
+        if (stacking == VERTICAL) align = Float.isNaN(item.laneRoom) ? AlignItems.START : AlignItems.STRETCH;
+        if (stacking == HORIZONTAL) justify = Float.isNaN(item.laneRoom) ? AlignItems.START : AlignItems.STRETCH;
 
         TaffyRect<LengthPercentageAuto> marginStyle = style.getMargin();
         FloatRect margin = Resolve.maybeResolveRectLpa(marginStyle, area.width);
         FloatRect fixed = Resolve.resolveRectLpaOrZero(marginStyle, area.width);
         float roomWidth = Math.max(0f, area.width - fixed.horizontalAxisSum());
         float roomHeight = Math.max(0f, area.height - fixed.verticalAxisSum() - item.baselineShim);
+        if (stacking == VERTICAL) roomHeight = item.laneRoom - fixed.verticalAxisSum();
+        if (stacking == HORIZONTAL) roomWidth = item.laneRoom - fixed.horizontalAxisSum();
 
         float width = size.width, height = size.height;
+        // CrystalGUI: along a row lane, an item not told to stretch is as wide as its content
+        if (stacking == HORIZONTAL && Float.isNaN(item.laneRoom) && Float.isNaN(width) && !keywordWidth && Float.isNaN(ratio)
+            && !style.getItemIsReplaced()) {
+            width = TaffyMath.clamp(layout.resolveContentWidth(item.node, TaffyDimension.fitContent(), size, area,
+                area.width - fixed.horizontalAxisSum()).width, min.width, max.width);
+        }
         if (item.span(HORIZONTAL).subgrid && !absolute) {
             width = roomWidth;
         } else if (Float.isNaN(width)) {
@@ -702,7 +948,7 @@ public final class Grid {
             if (item.span(VERTICAL).subgrid) both.height = height;
         }
 
-        TaffySize<AvailableSpace> space = new TaffySize<>(AvailableSpace.definite(roomWidth), AvailableSpace.definite(roomHeight));
+        TaffySize<AvailableSpace> space = new TaffySize<>(room(roomWidth), room(roomHeight));
         if (absolute && (Float.isNaN(both.width) || Float.isNaN(both.height))) {
             FloatSize measured = layout.measureChildSize(item.node, both, area, space, SizingMode.INHERENT_SIZE, NO_COLLAPSE);
             boolean byContent = Float.isNaN(both.height);
@@ -710,6 +956,13 @@ public final class Grid {
                 byContent ? measured.height : both.height), min, max);
             // left unknown, so a percentage height inside has nothing to be of
             if (byContent && both.height == measured.height) both.height = NaN;
+        }
+        if (measuringLanes) {
+            FloatSize measured = layout.measureChildSize(item.node, both, area, space, SizingMode.INHERENT_SIZE, NO_COLLAPSE);
+            measuredLength = stacking == VERTICAL
+                ? (Float.isNaN(both.height) ? TaffyMath.clamp(measured.height, min.height, max.height) : both.height) + fixed.verticalAxisSum()
+                : (Float.isNaN(both.width) ? TaffyMath.clamp(measured.width, min.width, max.width) : both.width) + fixed.horizontalAxisSum();
+            return;
         }
         LayoutOutput output = layout.performChildLayout(item.node, both, area, space, SizingMode.INHERENT_SIZE, NO_COLLAPSE);
         width = Float.isNaN(both.width) ? TaffyMath.clamp(output.size().width, min.width, max.width) : both.width;
@@ -727,6 +980,12 @@ public final class Grid {
         if ((item.justifyLast || item.justifySelf == AlignItems.BASELINE) && style.blockStartsRight != null) {
             boolean atRight = style.blockStartsRight != item.justifyLast;
             justify = atRight == rightToLeft ? AlignItems.START : AlignItems.END;
+        }
+        if (stacking == VERTICAL) {
+            float taken = Float.isNaN(item.laneRoom) ? height + fixed.verticalAxisSum() : item.laneRoom;
+            area = new FloatSize(area.width, taken);
+        } else if (stacking == HORIZONTAL) {
+            area = new FloatSize(Float.isNaN(item.laneRoom) ? width + fixed.horizontalAxisSum() : item.laneRoom, area.height);
         }
         // What a column's baseline moved it by comes out of the area, from the side the group hangs from
         if (!absolute && item.columnShim > 0f) {
@@ -748,6 +1007,10 @@ public final class Grid {
         tree.setUnroundedLayout(item.node, new Layout(item.order, new FloatPoint(x, y), new FloatSize(width, height),
             output.contentSize(), new FloatSize(style.getOverflow().y == Overflow.SCROLL ? style.getScrollbarWidth() : 0f,
             style.getOverflow().x == Overflow.SCROLL ? style.getScrollbarWidth() : 0f), border, padding, margin));
+    }
+
+    private static AvailableSpace room(float size) {
+        return Float.isNaN(size) ? AvailableSpace.MAX_CONTENT : AvailableSpace.definite(size);
     }
 
     /**
@@ -822,11 +1085,12 @@ public final class Grid {
         Placement across = names.resolve(HORIZONTAL, child.gridColumn), down = names.resolve(VERTICAL, child.gridRow);
         float left = border.left + (rightToLeft ? scrollbarWidth : 0f);
         float right = size.width - border.right - (rightToLeft ? 0f : scrollbarWidth);
-        float start = edge(columns, across.absoluteStart(), true, rightToLeft ? right : left);
-        float end = edge(columns, across.absoluteEnd(), false, rightToLeft ? left : right);
+        boolean rowless = style.lanes != null && style.lanes.columns(), columnless = style.lanes != null && !style.lanes.columns();
+        float start = columnless ? rightToLeft ? right : left : edge(columns, across.absoluteStart(), true, rightToLeft ? right : left);
+        float end = columnless ? rightToLeft ? left : right : edge(columns, across.absoluteEnd(), false, rightToLeft ? left : right);
         float above = border.top, below = size.height - border.bottom - scrollbarHeight;
-        float top = edge(rows, down.absoluteStart(), true, bottomUp ? below : above);
-        float bottom = edge(rows, down.absoluteEnd(), false, bottomUp ? above : below);
+        float top = rowless ? bottomUp ? below : above : edge(rows, down.absoluteStart(), true, bottomUp ? below : above);
+        float bottom = rowless ? bottomUp ? above : below : edge(rows, down.absoluteEnd(), false, bottomUp ? above : below);
         return new FloatRect(rightToLeft ? Math.min(start, end) : start, rightToLeft ? start : Math.max(start, end),
             bottomUp ? Math.min(top, bottom) : top, bottomUp ? top : Math.max(top, bottom));
     }

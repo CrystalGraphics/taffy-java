@@ -28,6 +28,28 @@ final class TemplateTracks {
     /** How many tracks it makes. */
     int count;
 
+    /** CrystalGUI: an axis with no tracks of its own, which a grid-lanes container's stacking axis is. */
+    TemplateTracks(TaffyStyle style) {
+        components = List.of();
+        implicit = List.of();
+        gap = LengthPercentage.ZERO;
+    }
+
+    /** CrystalGUI: the {@code repeat(auto-fit)} tracks as {@code {first, count}}, or null. */
+    int[] autoFit() {
+        int before = 0;
+        for (GridTemplateComponent component : components) {
+            if (component.isSingle()) {
+                before++;
+                continue;
+            }
+            GridRepetition repeat = component.getRepeat();
+            if (repeat.getType() == GridRepetition.RepetitionType.AUTO_FIT) return new int[] {before, repeats * repeat.getTrackCount()};
+            before += repeat.getCount() * repeat.getTrackCount();
+        }
+        return null;
+    }
+
     TemplateTracks(TaffyStyle style, AbsoluteAxis axis) {
         boolean columns = axis == HORIZONTAL;
         List<GridTemplateComponent> repeating = columns ? style.gridTemplateColumnsWithRepeat : style.gridTemplateRowsWithRepeat;
