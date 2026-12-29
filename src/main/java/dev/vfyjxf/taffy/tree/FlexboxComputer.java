@@ -684,14 +684,17 @@ public class FlexboxComputer {
                     }
                 }
                 outer = Math.max(availableMain.getValue(), widest + inset);
-            // CrystalGUI: today's layout adds the bases up for any min-content size
-            } else if (availableMain.isDefinite() || (availableMain.isMinContent() && (isWrap || !web))) {
+            // CrystalGUI: today's layout adds the bases up for any min-content size. On the web's values a column adds
+            // them up however much room it has, as Chrome does: an item's height does not make its column taller
+            } else if (availableMain.isDefinite() || (web && !isRow) || (availableMain.isMinContent() && (isWrap || !web))) {
                 float longest = 0f;
                 for (FlexLine line : lines) {
                     float total = gaps(gapMain, line.items.size());
                     // CrystalGUI: held to its maximum too, as in Chrome: a list with a max-height counts as that tall
                     for (FlexItem item : line.items) {
-                        total += Math.max(clamp(item.basis, item.minMain, item.maxMain), item.pbMain) + item.marginMain();
+                        // CrystalGUI: a web column's items count at their hypothetical sizes, automatic minimum and all
+                        float least = web && !isRow ? item.resolvedMinMain : item.minMain;
+                        total += Math.max(clamp(item.basis, least, item.maxMain), item.pbMain) + item.marginMain();
                     }
                     longest = Math.max(longest, total);
                 }

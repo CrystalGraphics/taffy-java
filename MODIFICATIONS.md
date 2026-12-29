@@ -228,6 +228,8 @@ Min-content, fit-content and the cross axis are unchanged.
   `fit-content` widths are measured. Upstream resolves them to nothing, so they read as `auto`.
 - **`FlexboxComputer.generateFlexItems`** clamps a set cross size by its bounds before laying out from it, so an
   overriding `min-width` or `max-width` decides the height.
+- **`FlexboxComputer.determineContainerMainSize`**, on the web's values, sizes an auto-height column from its items'
+  clamped flex bases, automatic minimum included, whatever room it has: an item's `height` doesn't make it taller.
 - **`FlexboxComputer.determineContainerMainSize`** multiplies by the shrink factor it divided by. With `flex-shrink: 0`
   a negative margin was multiplied by the item's own size, collapsing the container.
 
