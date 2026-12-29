@@ -232,7 +232,7 @@ final class TableComputer {
         }
         float rowsHeight = 0f;
         for (Section section : grid.sections) rowsHeight += section.height;
-        float spaces = grid.sections.isEmpty() ? 0f : (grid.sections.size() + 1) * spacingY;
+        float spaces = grid.sections.isEmpty() ? 0f : (spaced(grid.sections) + 1) * spacingY;
         if (!Float.isNaN(cssHeight) && cssHeight - edgeY > rowsHeight + spaces) {
             distributeToSections(spacingY, cssHeight - edgeY, grid.sections);
             rowsHeight = 0f;
@@ -1146,10 +1146,21 @@ final class TableComputer {
         for (Row row : full) row.height += spare * row.height / fullTotal;
     }
 
+    /** Whether a row group takes spacing: an empty one with no height takes none, as in Chrome. */
+    private static boolean spaced(Section section) {
+        return !section.rows.isEmpty() || section.height > 0f;
+    }
+
+    private static int spaced(List<Section> sections) {
+        int count = 0;
+        for (Section section : sections) if (spaced(section)) count++;
+        return count;
+    }
+
     /** {@code DistributeTableBlockSizeToSections}. */
     private static void distributeToSections(float spacing, float tableHeight, List<Section> sections) {
         if (sections.isEmpty()) return;
-        float room = Math.max(0f, tableHeight - (sections.size() + 1) * spacing);
+        float room = Math.max(0f, tableHeight - (spaced(sections) + 1) * spacing);
         float least = 0f, wanted = 0f;
         boolean hasBody = false;
         for (Section section : sections) {
@@ -1234,8 +1245,10 @@ final class TableComputer {
                 if (row.node != null) set(row.node, order++, rowX, rowY, FloatSize.of(rowWidth, row.height));
                 if (!row.collapsed) sectionY += row.height + spacingY;
             }
-            if (section.node != null) set(section.node, order++, left, y, FloatSize.of(rowWidth, section.height));
-            if (!section.gone) y += section.height + spacingY;
+            // An empty group stands before the spacing the next one takes
+            float sectionTop = spaced(section) ? y : y - spacingY;
+            if (section.node != null) set(section.node, order++, left, sectionTop, FloatSize.of(rowWidth, section.height));
+            if (!section.gone && spaced(section)) y += section.height + spacingY;
         }
         float columnsHeight = Math.max(0f, y - spacingY - rowsTop);
         int column = 0;
