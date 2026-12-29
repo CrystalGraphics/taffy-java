@@ -210,12 +210,22 @@ public class LayoutComputer {
     private float contentWidth(NodeId child, FloatSize parentSize, AvailableSpace space) {
         measuringContent++;
         try {
-            return measureChildSize(child, new FloatSize(Float.NaN, Float.NaN), parentSize,
+            return measureChildSize(child, new FloatSize(Float.NaN, definiteHeight(child, parentSize)), parentSize,
                 new TaffySize<>(space, AvailableSpace.maxContent()), SizingMode.CONTENT_SIZE,
                 new TaffyLine<>(Boolean.FALSE, Boolean.FALSE)).width;
         } finally {
             measuringContent--;
         }
+    }
+
+    /** CrystalGUI: the height {@code child}'s style fixes, in the border box, which its width may follow; else NaN. */
+    private float definiteHeight(NodeId child, FloatSize parentSize) {
+        TaffyStyle style = tree.getStyle(child);
+        float height = style.getSize().height.maybeResolve(parentSize.height);
+        if (Float.isNaN(height) || style.getBoxSizing() != BoxSizing.CONTENT_BOX) return height;
+        FloatRect padding = Resolve.resolveRectOrZero(style.getPadding(), parentSize.width);
+        FloatRect border = Resolve.resolveRectOrZero(style.getBorder(), parentSize.width);
+        return height + padding.top + padding.bottom + border.top + border.bottom;
     }
 
     /**

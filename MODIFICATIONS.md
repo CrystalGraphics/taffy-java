@@ -222,6 +222,8 @@ Min-content, fit-content and the cross axis are unchanged.
 ## 4. Grid placement and track order, width keywords, clamped cross sizes, negative margins (2026-12-10)
 
 - The grid changes went with `GridComputer`, which section 5 replaces.
+- **`LayoutComputer.contentWidth`** measures a box with the definite height its own style gives it (`definiteHeight`),
+  so an `aspect-ratio` or percentage child of a `min-content` box can size from it.
 - **`LayoutComputer.resolveContentWidth`**, used by flex and block items: `min-content`, `max-content` and
   `fit-content` widths are measured. Upstream resolves them to nothing, so they read as `auto`.
 - **`FlexboxComputer.generateFlexItems`** clamps a set cross size by its bounds before laying out from it, so an
