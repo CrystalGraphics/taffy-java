@@ -230,6 +230,10 @@ Min-content, fit-content and the cross axis are unchanged.
   overriding `min-width` or `max-width` decides the height.
 - **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
   values, so they count in it.
+- **A table as a flex item** with a stated width or height, on the web's values, is measured: never smaller than what is
+  in it, and its captions add to its `height`, which is its grid's alone.
+- **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
+  values, so they count in it.
 - **A captioned table as a flex item**, on the web's values, counts its captions on top of a stated `height`, which is its
   grid's alone.
 - **`FlexboxComputer.determineContainerMainSize`**, on the web's values, sizes an auto-height column from its items'

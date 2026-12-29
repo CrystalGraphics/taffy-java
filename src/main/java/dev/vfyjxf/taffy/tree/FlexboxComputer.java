@@ -357,14 +357,16 @@ public class FlexboxComputer {
             FloatSize sized = borderBox(Resolve.maybeResolveSize(style.getSize(), percentSize), item.aspectRatio, adjustment);
             FloatSize min = add(Resolve.maybeResolveSize(style.getMinSize(), percentSize), adjustment);
             FloatSize max = add(Resolve.maybeResolveSize(style.getMaxSize(), percentSize), adjustment);
-            // CrystalGUI: a table's height is its grid's, and its captions add to it: Chrome's item is the two together
-            if (web && !isNaN(sized.height) && style.table != null && style.table.part() == TableStyle.Part.TABLE
-                    && captioned(child)) {
-                // Not through the cache, which would answer with a content measure's height
-                sized = new FloatSize(sized.width, new TableComputer(layoutComputer).compute(child, new LayoutInput(
+            // CrystalGUI: a table is never smaller than what is in it, and its captions add to its height, which is its
+            // grid's alone. Chrome's item is the size the table comes to
+            if (web && style.table != null && style.table.part() == TableStyle.Part.TABLE
+                    && (!isNaN(sized.width) || !isNaN(sized.height))) {
+                // Not through the cache, which would answer with a content measure's size
+                FloatSize used = new TableComputer(layoutComputer).compute(child, new LayoutInput(
                         RunMode.COMPUTE_SIZE, SizingMode.INHERENT_SIZE, RequestedAxis.BOTH, size(NaN, NaN), percentSize,
                         size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), TaffyLine.FALSE, false),
-                        style).size().height);
+                        style).size();
+                sized = new FloatSize(isNaN(sized.width) ? NaN : used.width, isNaN(sized.height) ? NaN : used.height);
             }
             // A keyword bound has no length to resolve against: it's measured
             min = layoutComputer.resolveContentWidth(child, style.getMinSize().width, min, percentSize, innerWidth);
@@ -465,14 +467,6 @@ public class FlexboxComputer {
         return isRow
             ? isStretched(item, crossStyle(item)) || !isNaN(item.sizeCross)
             : hasDefiniteMain || item.basisIsDefinite;
-    }
-
-    private boolean captioned(NodeId table) {
-        for (NodeId child : tree.getChildren(table)) {
-            TaffyStyle style = tree.getStyle(child);
-            if (style.table != null && style.table.part() == TableStyle.Part.CAPTION) return true;
-        }
-        return false;
     }
 
     // ---------------------------------------------------------------- flex base sizes
