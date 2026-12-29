@@ -1369,6 +1369,8 @@ final class TableComputer {
     private void set(NodeId node, int order, float x, float y, FloatSize size) {
         tree.setUnroundedLayout(node, new Layout(order, offset(tree.getStyle(node), x, y, size), size, size.copy(), FloatSize.zero(),
                 FloatRect.zero(), FloatRect.zero(), FloatRect.zero()));
+        // Never cached, so left marked dirty a change inside it would stop here
+        tree.laidOutUncached(node);
     }
 
     /** Where {@code position: relative} moves a part to. */
