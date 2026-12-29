@@ -36,6 +36,7 @@ import dev.vfyjxf.taffy.util.Resolve;
 import dev.vfyjxf.taffy.util.TaffyMath;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -266,6 +267,8 @@ public final class Grid {
         last = Math.min(Math.max(last, first + widest), TrackCounts.MAX_TRACKS);
         int[] autoFit = lanes.template.autoFit();
         stacked = new ArrayList<>(items);
+        // Lanes fill in order-modified document order, not the order the grid's placement took them in
+        stacked.sort(Comparator.comparingInt(item -> item.order));
         items.clear();
         for (GridItem item : stacked) {
             item.wanted(stacking, Placement.lines(0, 1));
