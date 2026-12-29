@@ -333,6 +333,7 @@ final class TableComputer {
         section.constrained = height.isLength();
         if (height.isPercent()) section.percent = height.getValue() * 100f;
         Row loose = null;
+        Cell looseCell = null;
         for (NodeId child : tree.getChildren(node)) {
             if (tree.getStyle(child).getDisplay() == TaffyDisplay.NONE) continue;
             if (tree.getStyle(child).getPosition() == TaffyPosition.ABSOLUTE) {
@@ -343,13 +344,25 @@ final class TableComputer {
             if (of != null && of.part() == TableStyle.Part.ROW) {
                 section.rows.add(row(grid, child));
                 loose = null;
+                looseCell = null;
                 continue;
             }
             if (loose == null) {
                 loose = new Row();
                 section.rows.add(loose);
+                looseCell = null;
             }
-            loose.cells.add(cell(child));
+            if (of != null && of.part() == TableStyle.Part.CELL) {
+                loose.cells.add(cell(child));
+                looseCell = null;
+                continue;
+            }
+            // CrystalGUI: what is neither a row nor a cell shares an anonymous cell, as directly in a table
+            if (looseCell == null) {
+                looseCell = new Cell();
+                loose.cells.add(looseCell);
+            }
+            looseCell.nodes.add(child);
         }
         if (collapsed(node)) for (Row row : section.rows) row.collapsed = true;
         return section;
