@@ -752,12 +752,26 @@ final class TableComputer {
         return column;
     }
 
+    /** The height a cell states, where a picture in it takes a percentage of that; NaN otherwise. */
+    private float percentBase(NodeId cell) {
+        TaffyDimension height = tree.getStyle(cell).getSize().height;
+        if (!height.isLength()) return Float.NaN;
+        for (NodeId child : tree.getChildren(cell)) {
+            TaffyStyle style = tree.getStyle(child);
+            if (style.webLayout && style.itemIsReplaced
+                    && (style.getSize().height.isPercent() || style.getMaxSize().height.isPercent())) return height.getValue();
+        }
+        return Float.NaN;
+    }
+
     private Column constraint(Cell cell, boolean fixed) {
         float minContent = 0f, maxContent = 0f;
         TaffyStyle style = cell.own == null ? null : tree.getStyle(cell.own);
         float edges = style == null ? 0f : horizontalEdges(style);
         for (NodeId node : cell.nodes) {
-            FloatSize unknown = FloatSize.of(Float.NaN, Float.NaN);
+            // A picture takes its percentage of a cell's stated height, and its width from that, as in Chrome
+            float tall = node.equals(cell.own) ? percentBase(node) : Float.NaN;
+            FloatSize unknown = FloatSize.of(Float.NaN, tall);
             SizingMode mode = sizing(cell, node);
             minContent = Math.max(minContent, measure(node, unknown, unknown, AvailableSpace.minContent(), AvailableSpace.maxContent(), mode).width);
             maxContent = Math.max(maxContent, measure(node, unknown, unknown, AvailableSpace.maxContent(), AvailableSpace.maxContent(), mode).width);
@@ -1093,7 +1107,7 @@ final class TableComputer {
                         below = margin.bottom;
                     }
                     content += restricted && !own && scrollsByPercent(node) ? leastHeight(node) : measure(node,
-                            FloatSize.of(own ? width : filled(node, width), Float.NaN),
+                            FloatSize.of(own ? width : filled(node, width), own ? percentBase(node) : Float.NaN),
                             FloatSize.of(padded ? tableWidth : width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
                             sizing(cell, node)).height;
                     if (restricted && own) content -= scrolledByPercent(node, width);
