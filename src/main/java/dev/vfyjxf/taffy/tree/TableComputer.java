@@ -707,7 +707,7 @@ final class TableComputer {
                 for (Column column : columns) if (Float.isNaN(column.percent)) column.percent = share(surplus, column.max, others, open);
             }
         }
-        float[] sizes = distributeAuto(min, columns, wants.constrained);
+        float[] sizes = distributeAuto(min, columns, true);
         for (int i = 0; i < sizes.length; i++) columns.get(i).min = Math.max(columns.get(i).min, sizes[i]);
         sizes = distributeAuto(max, columns, wants.constrained);
         for (int i = 0; i < sizes.length; i++) {
