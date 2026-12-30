@@ -150,6 +150,8 @@ final class TableComputer {
         gridMax = Math.max(gridMin, gridMax);
         gridMin += undistributable;
         gridMax += undistributable;
+        // CrystalGUI: a fixed table of a percentage width wants all it can get, as in Chrome
+        if (style.webLayout && fixed && style.getSize().width.isPercent()) gridMax = Math.max(gridMax, 1_000_000f);
 
         float captionMin = 0f;
         for (NodeId caption : grid.captions) {
