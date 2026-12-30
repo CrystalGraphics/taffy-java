@@ -1059,6 +1059,11 @@ final class TableComputer {
         return over;
     }
 
+    /** Two margins meeting: the larger of those that push apart, less the larger of those that pull together. */
+    private static float collapsed(float above, float below) {
+        return Math.max(Math.max(above, 0f), Math.max(below, 0f)) + Math.min(Math.min(above, 0f), Math.min(below, 0f));
+    }
+
     private void rowHeights(Section section, List<Column> columns, float[] sizes, float spacingX, float spacingY, float tableWidth,
                             boolean tableTall) {
         float total = 0f;
@@ -1076,18 +1081,24 @@ final class TableComputer {
             height = Math.max(height, alignBaselines(row, columns, sizes, spacingX, tableWidth));
             for (int i = 0; i < row.cells.size(); i++) {
                 Cell cell = row.cells.get(i);
-                float content = 0f, width = width(cell, columns, sizes, spacingX);
+                float content = 0f, below = 0f, width = width(cell, columns, sizes, spacingX);
                 for (NodeId node : cell.nodes) {
                     boolean padded = node.equals(cell.own) && percentPadding(tree.getStyle(node));
                     boolean own = node.equals(cell.own);
                     boolean restricted = tableTall || cell.own != null && tree.getStyle(cell.own).getSize().height.isLength();
+                    if (!own) {
+                        // Content with no cell of its own stands in one, where its margins count and meet as siblings' do
+                        FloatRect margin = margins(node, width);
+                        content += collapsed(below, margin.top);
+                        below = margin.bottom;
+                    }
                     content += restricted && !own && scrollsByPercent(node) ? leastHeight(node) : measure(node,
                             FloatSize.of(own ? width : filled(node, width), Float.NaN),
                             FloatSize.of(padded ? tableWidth : width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
                             sizing(cell, node)).height;
                     if (restricted && own) content -= scrolledByPercent(node, width);
                 }
-                cell.contentHeight = content;
+                cell.contentHeight = content += below;
                 if (cell.rowSpan > 1) {
                     TaffyStyle of = tree.getStyle(cell.own);
                     if (of.getSize().height.isLength()) {
@@ -1320,7 +1331,7 @@ final class TableComputer {
                     float x = (row.node == null ? rowX : 0f) + start(cell, columns, offsets);
                     float cellWidth = width(cell, columns, sizes, spacingX);
                     float cellY = row.node == null ? rowY : 0f;
-                    float stacked = 0f;
+                    float stacked = 0f, below = 0f;
                     // CrystalGUI: as in Chrome, a cell with no width left ends the column before, without its spacing, and
                     // one that starts in a collapsed row has no height
                     if (cellWidth == 0f && cell.column > 0 && columns.get(cell.column).collapsed) x -= spacingX;
@@ -1345,6 +1356,11 @@ final class TableComputer {
                         FloatSize within = FloatSize.of(padded ? rowWidth : cellWidth, node.equals(cell.own) ? height : Float.NaN);
                         // CrystalGUI: a cell is as tall as its rows even where its padding is taller, as a collapsed row's is
                         float shown = node.equals(cell.own) ? row.collapsed ? 0f : height : Float.NaN;
+                        if (!node.equals(cell.own)) {
+                            FloatRect margin = margins(node, cellWidth);
+                            stacked += collapsed(below, margin.top);
+                            below = margin.bottom;
+                        }
                         stacked += put(node, order++, x, cellY + stacked, known, within, shown).height;
                     }
                 }
