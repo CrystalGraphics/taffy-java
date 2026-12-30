@@ -247,6 +247,8 @@ Min-content, fit-content and the cross axis are unchanged.
   that shows nothing stands at the table's top.
 - **Percentage heights in a cell**: in a table of a stated height, a scrolling box of one is measured as its minimum and
   then takes its share of the row. A replaced element gives a cell no baseline.
+- **Two of flexbox's sizes**: a column item with a ratio takes no width from a stretch that isn't definite, and a column
+  item's `min-height: fit-content` is its content's.
 - **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
   values, so they count in it.
 - **A captioned table as a flex item**, on the web's values, counts its captions on top of a stated `height`, which is its
