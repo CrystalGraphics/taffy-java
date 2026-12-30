@@ -536,7 +536,8 @@ public class FlexboxComputer {
             float styleMin = item.minMain;
             // CrystalGUI: a min size written as a content keyword is that content, whatever the size and max say
             TaffyDimension minStyle = isRow ? item.style.getMinSize().width : item.style.getMinSize().height;
-            if (minStyle != null && (minStyle.isMinContent() || minStyle.isMaxContent())) {
+            if (minStyle != null && (minStyle.isMinContent() || minStyle.isMaxContent()
+                    || web && !isRow && minStyle.isFitContent())) {
                 AvailableSpace keyword = isRow && minStyle.isMinContent() ? AvailableSpace.minContent() : AvailableSpace.maxContent();
                 styleMin = atLeast(measureMain(item, knownSize, childParent, size(keyword, itemCrossSpace)), item.pbMain);
             }
