@@ -544,6 +544,10 @@ final class TableComputer {
             rows += section.rows.size();
             for (Row row : section.rows) for (Cell cell : row.cells) columns = Math.max(columns, cell.column + 1);
         }
+        // Columns no cell reaches are still in the grid, and the table's edge is beyond them
+        int declared = 0;
+        for (NodeId node : grid.columnNodes) declared += span(node);
+        columns = Math.max(columns, declared);
         if (rows == 0 || columns == 0) return FloatRect.zero();
         Lines lines = new Lines(rows, columns);
         int at = 0;
