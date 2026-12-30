@@ -511,6 +511,9 @@ public class FlexboxComputer {
             boolean natural = web && isRow && !crossSizeIsDefinite && isNaN(item.sizeCross)
                     && tree.getMeasureFunc(item.node) != null && tree.childCount(item.node) == 0;
 
+            // CrystalGUI: nor does one go through a column item's ratio where the container has no width of its own yet
+            natural |= web && !isRow && !isNaN(item.aspectRatio) && isNaN(item.sizeCross) && isNaN(nodeInnerCross);
+
             FloatSize basisSize = natural ? size(NaN, NaN) : knownSize;
             float basisCross = natural ? NaN : knownCross;
             // CrystalGUI: a cross min or max that changes a picture's natural size carries through its ratio into the base
