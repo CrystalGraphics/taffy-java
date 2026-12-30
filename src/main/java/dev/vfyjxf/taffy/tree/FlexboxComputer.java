@@ -48,8 +48,6 @@ public class FlexboxComputer {
     // The container, resolved once
     private FlexDirection dir;
     private boolean isRow;
-    /** CrystalGUI: {@link TaffyStyle#webLayout}. */
-    private boolean web;
     private boolean isReverse;
     private boolean isWrap;
     private boolean isWrapReverse;
@@ -176,13 +174,12 @@ public class FlexboxComputer {
             return LayoutOutput.fromOuterSize(new FloatSize(width, height));
         }
 
-        // CrystalGUI: today's layout resolves percentages against any height it was handed
-        boolean heightIsDefinite = !style.webLayout || inputs.heightIsDefinite() || isNaN(known.height);
+        boolean heightIsDefinite = inputs.heightIsDefinite() || isNaN(known.height);
         computeConstants(node, style, width, height, heightIsDefinite, min, max, padding);
         LayoutOutput output = computeFlex(node, inputs, width, height);
         // CrystalGUI: a column as wide as its content read a percentage padding or margin as 0 while sizing it, and
         // Chrome resolves it against that width once it has it
-        if (web && !isRow && isNaN(width) && percentEdges(node)) {
+        if (!isRow && isNaN(width) && percentEdges(node)) {
             width = output.size().width;
             computeConstants(node, style, width, height, heightIsDefinite, min, max, padding);
             output = computeFlex(node, inputs, width, height);
@@ -199,7 +196,6 @@ public class FlexboxComputer {
 
     private void computeConstants(NodeId node, TaffyStyle style, float width, float height, boolean heightIsDefinite,
                                   FloatSize min, FloatSize max, FloatRect padding) {
-        web = style.webLayout;
         dir = style.getFlexDirection();
         isRow = dir.isRow();
         isReverse = dir.isReverse();
@@ -277,12 +273,12 @@ public class FlexboxComputer {
             LengthPercentage gap = isRow ? tree.getStyle(node).getGap().width : tree.getStyle(node).getGap().height;
             gapMain = gap.resolveOrZero(innerMain);
             // CrystalGUI: a row that took more than the room offered breaks its lines at the width it took
-            if (web && isRow && isWrap && !isBalance && availableMain.isDefinite() && innerMain > availableMain.getValue()) {
+            if (isRow && isWrap && !isBalance && availableMain.isDefinite() && innerMain > availableMain.getValue()) {
                 lines = collectLines(items, AvailableSpace.definite(innerMain));
             }
             // CrystalGUI: a percentage padding or margin read as 0 while the content sized a row, and Chrome resolves
             // it against that width once it has it
-            if (web && isRow && percentEdges(items)) {
+            if (isRow && percentEdges(items)) {
                 items = generateItems(node);
                 determineFlexBaseSizes(items, availableMain, availableCross);
                 lines = collectLines(items, availableMain);
@@ -304,11 +300,6 @@ public class FlexboxComputer {
         float totalLineCross = determineContainerCrossSize(lines);
 
         FloatSize containerSize = size(containerMain, containerCross);
-        // CrystalGUI: today's layout gives a container of only out-of-flow children its padding and border, unless both
-        // its sizes are known
-        if (!web && items.isEmpty() && (isNaN(knownWidth) || isNaN(knownHeight))) {
-            containerSize = new FloatSize(insetLeft + insetRight, insetTop + insetBottom);
-        }
         if (inputs.runMode() == RunMode.COMPUTE_SIZE) {
             return LayoutOutput.fromOuterSize(containerSize);
         }
@@ -359,7 +350,7 @@ public class FlexboxComputer {
             FloatSize max = add(Resolve.maybeResolveSize(style.getMaxSize(), percentSize), adjustment);
             // CrystalGUI: a table is never smaller than what is in it, and its captions add to its height, which is its
             // grid's alone. Chrome's item is the size the table comes to
-            if (web && style.table != null && style.table.part() == TableStyle.Part.TABLE
+            if (style.table != null && style.table.part() == TableStyle.Part.TABLE
                     && (!isNaN(sized.width) || !isNaN(sized.height))) {
                 // Not through the cache, which would answer with a content measure's size
                 FloatSize used = new TableComputer(layoutComputer).compute(child, new LayoutInput(
@@ -474,7 +465,7 @@ public class FlexboxComputer {
     private void determineFlexBaseSizes(List<FlexItem> items, AvailableSpace availableMain, AvailableSpace availableCross) {
         for (FlexItem item : items) {
             // CrystalGUI: a percentage padding or margin in a row is of the container's width, and counts in the base
-            FloatSize childParent = size(web && isRow && percentEdges(item.style) ? nodeInnerMain : NaN, nodeInnerCross);
+            FloatSize childParent = size(isRow && percentEdges(item.style) ? nodeInnerMain : NaN, nodeInnerCross);
             float ratio = item.aspectRatio;
             float minCrossSide = item.minCross, maxCrossSide = item.maxCross;
             float minMainSide = item.minMain, maxMainSide = item.maxMain;
@@ -505,13 +496,13 @@ public class FlexboxComputer {
             FloatSize knownSize = size(NaN, knownCross);
             // CrystalGUI: a stretch that isn't definite sizes a picture's minimum but not its base, as in Chrome. Only in a
             // row: text reads no height, where a column's width is what it wraps at
-            boolean natural = web && isRow && !crossSizeIsDefinite && isNaN(item.sizeCross)
+            boolean natural = isRow && !crossSizeIsDefinite && isNaN(item.sizeCross)
                     && tree.getMeasureFunc(item.node) != null && tree.childCount(item.node) == 0;
 
             FloatSize basisSize = natural ? size(NaN, NaN) : knownSize;
             float basisCross = natural ? NaN : knownCross;
             // CrystalGUI: a cross min or max that changes a picture's natural size carries through its ratio into the base
-            if (web && isNaN(basisCross) && (!isNaN(minCrossSide) || !isNaN(maxCrossSide))
+            if (isNaN(basisCross) && (!isNaN(minCrossSide) || !isNaN(maxCrossSide))
                     && tree.getMeasureFunc(item.node) != null && tree.childCount(item.node) == 0) {
                 FloatSize own = layoutComputer.measureChildSize(item.node, size(NaN, NaN), childParent,
                         size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), SizingMode.CONTENT_SIZE, TaffyLine.FALSE);
@@ -536,11 +527,11 @@ public class FlexboxComputer {
             }
             if (isNaN(styleMin) && (isRow ? item.overflow.x : item.overflow.y).isScrollContainer()) styleMin = 0f;
             // CrystalGUI: a percentage minimum with nothing to be a share of is 0, not the automatic one, as in Chrome
-            if (web && isNaN(styleMin) && minStyle != null && minStyle.isPercent()) styleMin = item.pbMain;
+            if (isNaN(styleMin) && minStyle != null && minStyle.isPercent()) styleMin = item.pbMain;
             if (isNaN(styleMin)) {
                 // CrystalGUI: a picture's own minimum is its whole size, which only its contribution compresses
                 MeasureFunc own = tree.getMeasureFunc(item.node);
-                boolean compresses = web && own != null && own.compressible()
+                boolean compresses = own != null && own.compressible()
                     && (item.style.getSize().width.isPercent() || item.style.getMaxSize().width.isPercent());
                 AvailableSpace least = compresses && !availableMain.isMinContent()
                     ? AvailableSpace.maxContent() : AvailableSpace.minContent();
@@ -692,7 +683,7 @@ public class FlexboxComputer {
                     float least = intrinsicMainSize(lines, AvailableSpace.minContent(), availableCross) + inset;
                     outer = Math.max(availableMain.getValue(), least);
                 }
-            } else if (web && isRow && isWrap && !isBalance && availableMain.isDefinite()) {
+            } else if (isRow && isWrap && !isBalance && availableMain.isDefinite()) {
                 // CrystalGUI: a row that wraps takes the room it has, and never less than its widest item: that item's
                 // own width, or its min-content one. Chrome reads no flex basis for this
                 float widest = 0f;
@@ -705,16 +696,16 @@ public class FlexboxComputer {
                     }
                 }
                 outer = Math.max(availableMain.getValue(), widest + inset);
-            // CrystalGUI: today's layout adds the bases up for any min-content size. Chrome does for a column's max-content
+            // CrystalGUI: the bases are added up for a wrapping min-content size only. Chrome does for a column's max-content
             // size too, but then a window sized by its content collapses where `height: 0; flex-grow: 1` fills it
-            } else if (availableMain.isDefinite() || (availableMain.isMinContent() && (isWrap || !web))) {
+            } else if (availableMain.isDefinite() || (availableMain.isMinContent() && isWrap)) {
                 float longest = 0f;
                 for (FlexLine line : lines) {
                     float total = gaps(gapMain, line.items.size());
                     // CrystalGUI: held to its maximum too, as in Chrome: a list with a max-height counts as that tall
                     for (FlexItem item : line.items) {
-                        // CrystalGUI: a web column's items count at their hypothetical sizes, automatic minimum and all
-                        float least = web && !isRow ? item.resolvedMinMain : item.minMain;
+                        // CrystalGUI: a column's items count at their hypothetical sizes, automatic minimum and all
+                        float least = !isRow ? item.resolvedMinMain : item.minMain;
                         total += Math.max(clamp(item.basis, least, item.maxMain), item.pbMain) + item.marginMain();
                     }
                     longest = Math.max(longest, total);
@@ -808,7 +799,7 @@ public class FlexboxComputer {
                     float inner = Math.max(preferred, item.pbMain);
                     if (!isRow) inner = Math.max(inner, item.basis);
                     // CrystalGUI: an own width is floored and capped by the basis too, as a measured one is below
-                    contribution = web && isRow ? clamp(inner, min, max) + item.marginMain()
+                    contribution = isRow ? clamp(inner, min, max) + item.marginMain()
                             : clamp(inner + item.marginMain(), item.minMain, item.maxMain);
                 } else {
                     // CrystalGUI: held to the basis it can't shrink below or grow past, as Chrome holds it
@@ -1008,7 +999,6 @@ public class FlexboxComputer {
                                     float knownWidth, float knownHeight) {
         if (!isRow) {
             // CrystalGUI: a column item's baseline is its own left border edge, so the group lines those up, as Chrome
-            if (!web) return;
             for (FlexLine line : lines) {
                 for (FlexItem item : line.items) {
                     boolean last = inLastBaselineAlignment(item);
@@ -1323,10 +1313,10 @@ public class FlexboxComputer {
         }
         // CrystalGUI: a line with only a last-baseline group takes its baseline from that, as Chrome
         for (FlexItem item : first.items) {
-            if (web && inLastBaselineAlignment(item)) return item.baseline;
+            if (inLastBaselineAlignment(item)) return item.baseline;
         }
         // CrystalGUI: Chrome takes the item at the line's visual start, which in row-reverse is its last
-        return first.items.get(web && isReverse ? first.items.size() - 1 : 0).baseline;
+        return first.items.get(isReverse ? first.items.size() - 1 : 0).baseline;
     }
 
     /** The last line's: an item sharing its last baseline there, or else the line's last item. */
@@ -1340,9 +1330,9 @@ public class FlexboxComputer {
         }
         // CrystalGUI: and the last baseline from a first-baseline group where there is no other
         for (FlexItem item : items) {
-            if (web && inBaselineAlignment(item)) return item.last;
+            if (inBaselineAlignment(item)) return item.last;
         }
-        return items.get(web && isReverse ? 0 : items.size() - 1).last;
+        return items.get(isReverse ? 0 : items.size() - 1).last;
     }
 
     private void layoutHiddenChildren(NodeId node) {

@@ -228,19 +228,17 @@ Min-content, fit-content and the cross axis are unchanged.
   `fit-content` widths are measured. Upstream resolves them to nothing, so they read as `auto`.
 - **`FlexboxComputer.generateFlexItems`** clamps a set cross size by its bounds before laying out from it, so an
   overriding `min-width` or `max-width` decides the height.
-- **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
-  values, so they count in it.
+- **A row item with percentage padding or margins** is measured for its base against the container's width, so they count in it.
 - **`TableComputer`**, sizing intrinsically a table that an auto-width cell sizes, ignores its percentage columns' pull
   on the max-content width, as Chrome does.
 - **`TableComputer`** gives an empty row group with no height no border spacing, as Chrome does, and places it before the
   spacing the next group takes.
-- **A table as a flex item** with a stated width or height, on the web's values, is measured: never smaller than what is
+- **A table as a flex item** with a stated width or height, is measured: never smaller than what is
   in it, and its captions add to its `height`, which is its grid's alone.
-- **A row item with percentage padding or margins** is measured for its base against the container's width, on the web's
-  values, so they count in it.
-- **A captioned table as a flex item**, on the web's values, counts its captions on top of a stated `height`, which is its
+- **A row item with percentage padding or margins** is measured for its base against the container's width, so they count in it.
+- **A captioned table as a flex item**, counts its captions on top of a stated `height`, which is its
   grid's alone.
-- **`FlexboxComputer.determineContainerMainSize`**, on the web's values, sizes an auto-height column from its items'
+- **`FlexboxComputer.determineContainerMainSize`**, sizes an auto-height column from its items'
   clamped flex bases, automatic minimum included, where the room is definite. Its min-content and max-content sizes
   still come from what its items hold, so that a window sized by its content doesn't collapse around a filling item.
 - **`FlexboxComputer.determineContainerMainSize`** multiplies by the shrink factor it divided by. With `flex-shrink: 0`
@@ -438,26 +436,12 @@ A flex item that can't shrink or grow counts for no less, or no more, than its b
 `height: stretch` in a block takes no margin that can collapse through the parent's edge, as upstream's
 `resolve_stretch_height` does.
 
-## `webLayout`: two layouts until the old defaults go
+## Flex containers
 
-`TaffyStyle.webLayout` picks between CSS's layout and the one CrystalGUI's existing apps were written against. Off, the
-default:
-
-- a `display: block` node goes to `tree/TodayBlockComputer`, `BlockComputer` as it was before floats and margin
-  collapsing;
-- in `FlexboxComputer`, a container whose children are all out of flow is only its padding and border unless both its
-  sizes are known; a percentage resolves against any height the parent hands down; and a min-content main size adds up
-  the flex bases.
-
-Where to look if an app on today's set lays a flexbox out differently: `computeFlex`, `compute` (its
-`heightIsDefinite`) and `determineContainerMainSize`.
-
-`TodayBlockComputer`, the branches and the flag go together.
-
-In both, a flex container's padding and border are a floor for a size its parent hands down, and a percentage width in a
+A flex container's padding and border are a floor for a size its parent hands down, and a percentage width in a
 single-line column of unknown width resolves against the width the content and `min-width` give it.
 
-In the web layout, a row item that measures itself takes its base size without a stretch that is not definite, so a
+A row item that measures itself takes its base size without a stretch that is not definite, so a
 picture's base is its natural width. Its automatic minimum still sees the stretched height.
 
 There too, a cross min or max that changes a measured item's natural size carries through its ratio into its flex base.
@@ -469,7 +453,7 @@ and direction (`AlignContent.physical`), and into start on an axis that doesn't 
 
 ## Tables
 
-CSS table layout, which upstream Taffy has none of, in the web layout only: `TaffyStyle.table` (a `TableStyle`) says a
+CSS table layout, which upstream Taffy has none of,: `TaffyStyle.table` (a `TableStyle`) says a
 node's part, `tree/TableComputer` lays out a table and everything in it, and `LayoutComputer` sends a table there.
 `BlockComputer` shrinks a table part that no table computes, and does not stretch a replaced item. The computer is ported
 from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `rowSpan` say what a cell covers. Under
@@ -483,28 +467,28 @@ from Chromium's `layout/table/` (BSD-3-Clause). `TaffyStyle.columnSpan` and `row
   the engine clips. As Chrome does: a collapsed row stands where the row before it ends; a cell that starts in one has
   no height, and one with no width left ends the column before; a stated table height stays the table's; and
   `BlockComputer` never aligns a cut cell's content above the cell's top.
-- `MeasureFunc.compressible` (a picture): with web layout, its min-content contribution is its edges where its width
+- `MeasureFunc.compressible` (a picture): its min-content contribution is its edges where its width
   or max-width is a percentage (`LayoutComputer.compressed`), while its own automatic minimum as a flex item stays its
   size (`FlexboxComputer`).
-- **`TableComputer`**: with web layout, a percentage column doesn't widen the max-content a flex or grid container asks
+- **`TableComputer`**: a percentage column doesn't widen the max-content a flex or grid container asks
   of a table that is its item.
-- **`FlexboxComputer`**: with web layout, a flex item's percentage minimum that can't resolve is 0, not the automatic
+- **`FlexboxComputer`**: a flex item's percentage minimum that can't resolve is 0, not the automatic
   minimum.
 - **`TableComputer`** puts what is neither a row nor a cell, directly in a row group, in an anonymous cell.
 - **`TableComputer`** takes a linear `calc()` with no length on a column or cell as a percentage.
-- **`TableComputer`**: with web layout, `table-layout: fixed` on a table with no width lays out as auto, as in Chrome.
+- **`TableComputer`**: `table-layout: fixed` on a table with no width lays out as auto, as in Chrome.
 - `TableStyle.baseline`: the baseline cells of a row share the lowest of their first baselines, which can make the row
   taller; `TaffyTree.cellShift` is what the engine adds to everything in a cell. A block container passes its first
   line's up and a flex or grid one synthesizes it; a cell with text in it takes no part, as no text baseline gets here.
 
 ## Fieldsets
 
-`TaffyStyle.holdsLegend` makes a web block a fieldset, laid out by `tree/FieldsetComputer`: its first child with a
+`TaffyStyle.holdsLegend` makes a block a fieldset, laid out by `tree/FieldsetComputer`: its first child with a
 `TaffyStyle.legend` is as wide as its words, centred on the top border, and the rest starts under it.
 
 ## Lines round floats
 
-In the web layout, a leaf whose `MeasureFunc.flowsRoundFloats` is in its block's formatting context, as CSS line
+A leaf whose `MeasureFunc.flowsRoundFloats` is in its block's formatting context, as CSS line
 boxes are, rather than beside its floats as a box. `BlockComputer` hands it the floats before measuring it
 (`MeasureFunc.floats`, from `FloatContext.bands`). The floats in its own lines are the formatting context's too:
 `MeasureFunc.holdsFloats` says there are some, and `placedFloats` where they went, so the node ends at its last line and what
@@ -512,7 +496,7 @@ follows it is beside them.
 
 ## Percentage padding in a content-sized row
 
-In the web layout, `FlexboxComputer` builds a row's items again once its width has come from their content, where
+`FlexboxComputer` builds a row's items again once its width has come from their content, where
 one has a percentage padding or margin: the percentage read as 0 while sizing, and resolves against that width.
 
 ## `grid-template-areas`' empty cells
@@ -528,7 +512,7 @@ everything in the scroller.
 
 ## A ratio's height is definite
 
-In the web layout, a block, flex or grid container with `aspect-ratio` and no height takes the ratio's height before its
+A block, flex or grid container with `aspect-ratio` and no height takes the ratio's height before its
 children are laid out, so their percentages resolve against it. Content makes it taller only by the automatic minimum:
 not where it scrolls or is hidden, nor where `min-height` is given. Upstream adds a block's ratio after its children, and
 gives a flex or grid container one only with a width of its own.

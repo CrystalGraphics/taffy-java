@@ -948,6 +948,21 @@ public class BlockComputer {
                 minSz, maxSz
             );
 
+            // CrystalGUI: a min or max that changes a content size is what the contents are laid out at
+            boolean widthClamped = !table && Float.isNaN(knownDimensions.width) && finalSize.width != output.size().width;
+            boolean heightClamped = !table && Float.isNaN(knownDimensions.height) && finalSize.height != output.size().height;
+            if (widthClamped || heightClamped) {
+                output = layoutComputer.performChildLayout(
+                    item.nodeId,
+                    new FloatSize(widthClamped ? finalSize.width : knownDimensions.width,
+                                  heightClamped ? finalSize.height : knownDimensions.height),
+                    new FloatSize(areaWidth, areaHeight),
+                    new TaffySize<>(AvailableSpace.definite(finalSize.width), AvailableSpace.definite(finalSize.height)),
+                    SizingMode.CONTENT_SIZE,
+                    new TaffyLine<>(false, false)
+                );
+            }
+
             // Ensure final size is at least padding + border
             finalSize = new FloatSize(
                 Math.max(finalSize.width, paddingBorderSum.width),
