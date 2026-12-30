@@ -196,7 +196,7 @@ final class TableComputer {
 
         float gridInner = Math.max(0f, width - edgeX);
         for (Section section : grid.sections) {
-            rowHeights(section, columns, sizes, spacingX, spacingY, gridInner);
+            rowHeights(section, columns, sizes, spacingX, spacingY, gridInner, !style.getSize().height.isAuto());
         }
         // Collapsed columns: the rows are as tall as if they were there, then the table loses their width and spacing
         float lost = 0f;
@@ -1033,7 +1033,34 @@ final class TableComputer {
         return ascent + descent;
     }
 
-    private void rowHeights(Section section, List<Column> columns, float[] sizes, float spacingX, float spacingY, float tableWidth) {
+    /**
+     * Whether {@code node} is a scrolling box of a percentage height, which a row is measured with as its minimum only,
+     * as in Chrome: what it holds scrolls in whatever height the row gives.
+     */
+    private boolean scrollsByPercent(NodeId node) {
+        TaffyStyle style = tree.getStyle(node);
+        return style.webLayout && style.getSize().height.isPercent() && (style.getOverflow().x.isScrollContainer()
+                || style.getOverflow().y.isScrollContainer());
+    }
+
+    private float leastHeight(NodeId node) {
+        return Math.max(0f, or(resolve(tree.getStyle(node).getMinSize().height, Float.NaN), 0f));
+    }
+
+    /** How much of a cell's measured height its {@link #scrollsByPercent} children account for. */
+    private float scrolledByPercent(NodeId cell, float width) {
+        float over = 0f;
+        for (NodeId child : tree.getChildren(cell)) {
+            if (!scrollsByPercent(child)) continue;
+            float height = measure(child, FloatSize.of(Float.NaN, Float.NaN), FloatSize.of(width, Float.NaN),
+                    AvailableSpace.definite(width), AvailableSpace.maxContent(), SizingMode.INHERENT_SIZE).height;
+            over += Math.max(0f, height - leastHeight(child));
+        }
+        return over;
+    }
+
+    private void rowHeights(Section section, List<Column> columns, float[] sizes, float spacingX, float spacingY, float tableWidth,
+                            boolean tableTall) {
         float total = 0f;
         List<Tall> spanning = new ArrayList<>();
         for (int r = 0; r < section.rows.size(); r++) {
@@ -1052,9 +1079,13 @@ final class TableComputer {
                 float content = 0f, width = width(cell, columns, sizes, spacingX);
                 for (NodeId node : cell.nodes) {
                     boolean padded = node.equals(cell.own) && percentPadding(tree.getStyle(node));
-                    content += measure(node, FloatSize.of(node.equals(cell.own) ? width : filled(node, width), Float.NaN),
+                    boolean own = node.equals(cell.own);
+                    boolean restricted = tableTall || cell.own != null && tree.getStyle(cell.own).getSize().height.isLength();
+                    content += restricted && !own && scrollsByPercent(node) ? leastHeight(node) : measure(node,
+                            FloatSize.of(own ? width : filled(node, width), Float.NaN),
                             FloatSize.of(padded ? tableWidth : width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
                             sizing(cell, node)).height;
+                    if (restricted && own) content -= scrolledByPercent(node, width);
                 }
                 cell.contentHeight = content;
                 if (cell.rowSpan > 1) {
@@ -1302,6 +1333,12 @@ final class TableComputer {
                         float height = node.equals(cell.own) ? height(section, r, cell, spacingY) : cell.contentHeight;
                         FloatSize known = node.equals(cell.own) ? FloatSize.of(cellWidth, height)
                                 : FloatSize.of(filled(node, cellWidth), Float.NaN);
+                        // A scrolling box of a percentage height takes it of the row, in a table of a stated height
+                        if (!node.equals(cell.own) && scrollsByPercent(node) && !tree.getStyle(table).getSize().height.isAuto()) {
+                            float row0 = height(section, r, cell, spacingY);
+                            known = FloatSize.of(known.width, Math.max(leastHeight(node),
+                                    tree.getStyle(node).getSize().height.getValue() * row0));
+                        }
                         // Content with no cell of its own has no height to take a percentage of
                         // A cell's own percentage padding is of the table inside its outer spacing
                         boolean padded = node.equals(cell.own) && percentPadding(tree.getStyle(node));
