@@ -1045,8 +1045,9 @@ final class TableComputer {
                 Cell cell = row.cells.get(i);
                 float content = 0f, width = width(cell, columns, sizes, spacingX);
                 for (NodeId node : cell.nodes) {
+                    boolean padded = node.equals(cell.own) && percentPadding(tree.getStyle(node));
                     content += measure(node, FloatSize.of(node.equals(cell.own) ? width : filled(node, width), Float.NaN),
-                            FloatSize.of(width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
+                            FloatSize.of(padded ? tableWidth : width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
                             sizing(cell, node)).height;
                 }
                 cell.contentHeight = content;
