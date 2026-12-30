@@ -140,7 +140,8 @@ final class TableComputer {
         }
         percentSum = Math.min(percentSum, 100f);
         // CrystalGUI: nor does a percentage pull the max-content a flex or grid container asks of its item, as in Chrome
-        boolean item = style.webLayout && inputs.availableSpace().width.isMaxContent() && flexOrGridItem(node);
+        boolean item = style.webLayout && inputs.availableSpace().width.isMaxContent() && (style.getSize().width.isAuto() || style.getSize().width.isMaxContent())
+                && flexOrGridItem(node);
         if (percentSum > 0f && !item && (inputs.availableSpace().width.isDefinite() || !inAutoCell(node))) {
             if (others != 0f) gridMax = Math.max(gridMax, percentSum == 100f ? 1_000_000f : 100f / (100f - percentSum) * others);
             gridMax = Math.max(gridMax, percentEstimate);
