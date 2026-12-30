@@ -118,7 +118,7 @@ final class TableComputer {
         edgeX = border.left + border.right + padding.left + padding.right;
         edgeY = border.top + border.bottom + padding.top + padding.bottom;
         // CrystalGUI: as in Chrome, a fixed table with no width of its own lays out as an auto one
-        boolean fixed = table.fixed() && !(style.webLayout && style.getSize().width.isAuto());
+        boolean fixed = table.fixed() && !style.getSize().width.isAuto();
         List<Column> columns = columns(grid, fixed, parent, spacingX);
         int spaced = 0;
         for (Column column : columns) if (!column.mergeable) spaced++;
@@ -140,7 +140,7 @@ final class TableComputer {
         }
         percentSum = Math.min(percentSum, 100f);
         // CrystalGUI: nor does a percentage pull the max-content a flex or grid container asks of its item, as in Chrome
-        boolean item = style.webLayout && inputs.availableSpace().width.isMaxContent() && flexOrGridItem(node);
+        boolean item = inputs.availableSpace().width.isMaxContent() && flexOrGridItem(node);
         if (percentSum > 0f && !item && (inputs.availableSpace().width.isDefinite() || !inAutoCell(node))) {
             if (others != 0f) gridMax = Math.max(gridMax, percentSum == 100f ? 1_000_000f : 100f / (100f - percentSum) * others);
             gridMax = Math.max(gridMax, percentEstimate);

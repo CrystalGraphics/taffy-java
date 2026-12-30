@@ -34,7 +34,7 @@ public final class TaffyStyle {
      */
     public boolean itemIsTable = false;
 
-    /** CrystalGUI: this node's part in a table, in the web layout; null outside one. */
+    /** CrystalGUI: this node's part in a table; null outside one. */
     public TableStyle table;
     // CrystalGUI: set on a grid-lanes container
     public LanesStyle lanes;
@@ -69,18 +69,6 @@ public final class TaffyStyle {
 
     /** CrystalGUI: CSS size containment, the content size each axis has whatever is in it; NaN where it is not contained. */
     public float containedWidth = Float.NaN, containedHeight = Float.NaN;
-
-    /**
-     * CrystalGUI: whether a {@code display: block} node is laid out as CSS has it, with floats, {@code clear} and
-     * collapsing margins. Off, block layout is as it was before those.
-     *
-     * <pre>{@code
-     * style.webLayout = true;                  // one node
-     * TaffyStyle.webLayoutByDefault = true;    // every style made after this, for tests and tools
-     * }</pre>
-     */
-    public boolean webLayout = webLayoutByDefault;
-    public static boolean webLayoutByDefault = false;
 
     /**
      * Should size styles apply to the content box or the border box
@@ -528,7 +516,6 @@ public final class TaffyStyle {
         copy.flowRoot = this.flowRoot;
         copy.containedWidth = this.containedWidth;
         copy.containedHeight = this.containedHeight;
-        copy.webLayout = this.webLayout;
         copy.boxSizing = this.boxSizing;
         copy.overflow = this.overflow.copy();
         copy.scrollbarWidth = this.scrollbarWidth;

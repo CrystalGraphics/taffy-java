@@ -348,7 +348,7 @@ public class LayoutComputer {
         }
 
         // CrystalGUI: a table lays out its own parts, and an empty one is still a table
-        if (style.webLayout && style.table != null && style.table.part() == TableStyle.Part.TABLE
+        if (style.table != null && style.table.part() == TableStyle.Part.TABLE
                 && style.getDisplay() != TaffyDisplay.NONE) {
             return new TableComputer(this).compute(node, inputs, style);
         }
@@ -377,7 +377,7 @@ public class LayoutComputer {
      * (css-sizing-3, "compressible"), as in Chrome.
      */
     private static LayoutOutput compressed(MeasureFunc measure, LayoutInput inputs, TaffyStyle style, LayoutOutput own) {
-        if (measure == null || !measure.compressible() || !style.webLayout || inputs.runMode() != RunMode.COMPUTE_SIZE
+        if (measure == null || !measure.compressible() || inputs.runMode() != RunMode.COMPUTE_SIZE
                 || !inputs.availableSpace().width.isMinContent() || !Float.isNaN(inputs.knownDimensions().width)
                 || !(style.getSize().width.isPercent() || style.getMaxSize().width.isPercent())) {
             return own;
@@ -394,7 +394,7 @@ public class LayoutComputer {
     private LayoutInput sizedByRatio(NodeId node, LayoutInput inputs, TaffyStyle style) {
         float ratio = style.getAspectRatio();
         FloatSize known = inputs.knownDimensions(), parent = inputs.parentSize();
-        if (!style.webLayout || Float.isNaN(ratio) || !Float.isNaN(known.height) || Float.isNaN(known.width)
+        if (Float.isNaN(ratio) || !Float.isNaN(known.height) || Float.isNaN(known.width)
                 || inputs.sizingMode() != SizingMode.INHERENT_SIZE || !Float.isNaN(Resolve.maybeResolveSize(style.getSize(), parent).height)) {
             return inputs;
         }
@@ -416,10 +416,9 @@ public class LayoutComputer {
 
     private LayoutOutput computeContainerLayout(NodeId node, LayoutInput inputs, TaffyStyle style, BlockContext context) {
         return switch (style.getDisplay()) {
-            // CrystalGUI: the block layout a style asks for
-            case BLOCK -> style.webLayout && style.holdsLegend ? new FieldsetComputer(this).compute(node, inputs, style, context)
-                    : style.webLayout ? new BlockComputer(this).compute(node, inputs, style, context)
-                    : new TodayBlockComputer(this).compute(node, inputs, style);
+            // CrystalGUI: a fieldset lays out its legend
+            case BLOCK -> style.holdsLegend ? new FieldsetComputer(this).compute(node, inputs, style, context)
+                    : new BlockComputer(this).compute(node, inputs, style, context);
             case FLEX -> computeFlexboxLayout(node, sizedByRatio(node, inputs, style), style);
             case GRID -> computeGridLayout(node, sizedByRatio(node, inputs, style), style);
             default -> computeLeafLayout(node, inputs, style);

@@ -1,7 +1,7 @@
 package dev.vfyjxf.taffy.style;
 
 /**
- * CrystalGUI: a node's part in a CSS table, which {@code TaffyStyle.table} holds in the web layout.
+ * CrystalGUI: a node's part in a CSS table, which {@code TaffyStyle.table} holds.
  *
  * <pre>{@code
  * style.table = new TableStyle(TableStyle.Part.TABLE, false, false, 2f, 2f, false, false, false);
