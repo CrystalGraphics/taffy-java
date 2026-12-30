@@ -123,7 +123,8 @@ final class TableComputer {
         int spaced = 0;
         for (Column column : columns) if (!column.mergeable) spaced++;
 
-        // A grid with no cells has no spacing either
+        // A grid with no cells has no spacing either, though its sections still share the height less the spacing
+        float sectionSpacing = spacingY;
         if (columns.isEmpty()) spacingX = spacingY = 0f;
         float undistributable = edgeX + (spaced + 1) * spacingX;
         float gridMin = 0f, gridMax = 0f, percentEstimate = 0f, others = 0f, percentSum = 0f;
@@ -240,7 +241,7 @@ final class TableComputer {
         for (Section section : grid.sections) rowsHeight += section.height;
         float spaces = grid.sections.isEmpty() ? 0f : (spaced(grid.sections) + 1) * spacingY;
         if (!Float.isNaN(cssHeight) && cssHeight - edgeY > rowsHeight + spaces) {
-            distributeToSections(spacingY, cssHeight - edgeY, grid.sections);
+            distributeToSections(sectionSpacing, cssHeight - edgeY, grid.sections);
             rowsHeight = 0f;
             for (Section section : grid.sections) rowsHeight += section.height;
         }
@@ -1328,7 +1329,8 @@ final class TableComputer {
             float spanned = right - x;
             boolean shut = collapsed(node);
             // CrystalGUI: a column the table has no track for has no box, as in Chrome
-            set(node, order++, left + x, rowsTop, FloatSize.of(spanned, shut || column >= sizes.length ? 0f : columnsHeight));
+            // One that shows nothing stands at the table's top, outside its border and spacing
+            set(node, order++, left + x, shut || spanned == 0f ? top : rowsTop, FloatSize.of(spanned, shut || column >= sizes.length ? 0f : columnsHeight));
             int at = column;
             for (NodeId col : inner) {
                 Cell covers = new Cell();
