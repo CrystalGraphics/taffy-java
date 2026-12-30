@@ -179,7 +179,9 @@ public class FlexboxComputer {
         LayoutOutput output = computeFlex(node, inputs, width, height);
         // CrystalGUI: a column as wide as its content read a percentage padding or margin as 0 while sizing it, and
         // Chrome resolves it against that width once it has it
-        if (!isRow && isNaN(width) && percentEdges(node)) {
+        // A table cell's columns read them as 0
+        boolean cell = style.table != null && style.table.part() == TableStyle.Part.CELL;
+        if (!isRow && isNaN(width) && !cell && percentEdges(node)) {
             width = output.size().width;
             computeConstants(node, style, width, height, heightIsDefinite, min, max, padding);
             output = computeFlex(node, inputs, width, height);
@@ -351,13 +353,14 @@ public class FlexboxComputer {
             // CrystalGUI: a table is never smaller than what is in it, and its captions add to its height, which is its
             // grid's alone. Chrome's item is the size the table comes to
             if (style.table != null && style.table.part() == TableStyle.Part.TABLE
-                    && (!isNaN(sized.width) || !isNaN(sized.height))) {
+                    && (!isNaN(sized.width) || !isNaN(sized.height) || !isNaN(max.width))) {
                 // Not through the cache, which would answer with a content measure's size
                 FloatSize used = new TableComputer(layoutComputer).compute(child, new LayoutInput(
                         RunMode.COMPUTE_SIZE, SizingMode.INHERENT_SIZE, RequestedAxis.BOTH, size(NaN, NaN), percentSize,
                         size(AvailableSpace.maxContent(), AvailableSpace.maxContent()), TaffyLine.FALSE, false),
                         style).size();
                 sized = new FloatSize(isNaN(sized.width) ? NaN : used.width, isNaN(sized.height) ? NaN : used.height);
+                if (used.width > max.width) max = new FloatSize(used.width, max.height);
             }
             // A keyword bound has no length to resolve against: it's measured
             min = layoutComputer.resolveContentWidth(child, style.getMinSize().width, min, percentSize, innerWidth);
@@ -499,6 +502,9 @@ public class FlexboxComputer {
             boolean natural = isRow && !crossSizeIsDefinite && isNaN(item.sizeCross)
                     && tree.getMeasureFunc(item.node) != null && tree.childCount(item.node) == 0;
 
+            // CrystalGUI: nor does one go through a column item's ratio where the container has no width of its own yet
+            natural |= !isRow && !isNaN(item.aspectRatio) && isNaN(item.sizeCross) && isNaN(nodeInnerCross);
+
             FloatSize basisSize = natural ? size(NaN, NaN) : knownSize;
             float basisCross = natural ? NaN : knownCross;
             // CrystalGUI: a cross min or max that changes a picture's natural size carries through its ratio into the base
@@ -521,7 +527,8 @@ public class FlexboxComputer {
             float styleMin = item.minMain;
             // CrystalGUI: a min size written as a content keyword is that content, whatever the size and max say
             TaffyDimension minStyle = isRow ? item.style.getMinSize().width : item.style.getMinSize().height;
-            if (minStyle != null && (minStyle.isMinContent() || minStyle.isMaxContent())) {
+            if (minStyle != null && (minStyle.isMinContent() || minStyle.isMaxContent()
+                    || !isRow && minStyle.isFitContent())) {
                 AvailableSpace keyword = isRow && minStyle.isMinContent() ? AvailableSpace.minContent() : AvailableSpace.maxContent();
                 styleMin = atLeast(measureMain(item, knownSize, childParent, size(keyword, itemCrossSpace)), item.pbMain);
             }

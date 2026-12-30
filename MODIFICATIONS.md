@@ -233,10 +233,24 @@ Min-content, fit-content and the cross axis are unchanged.
   on the max-content width, as Chrome does.
 - **`TableComputer`** gives an empty row group with no height no border spacing, as Chrome does, and places it before the
   spacing the next group takes.
-- **A table as a flex item** with a stated width or height, is measured: never smaller than what is
-  in it, and its captions add to its `height`, which is its grid's alone.
-- **A row item with percentage padding or margins** is measured for its base against the container's width, so they count in it.
-- **A captioned table as a flex item**, counts its captions on top of a stated `height`, which is its
+- **A table as a flex item** with a stated width, height or `max-width` is measured: never smaller
+  than what is in it, and its captions add to its `height`, which is its grid's alone. A block's intrinsic width asks a
+  table for its own too, unclamped.
+- **A table cell's percentage padding** reads as 0 while columns are sized (a `calc()`'s length still counts), then is of
+  the table's width inside its outer spacing. The cell stays as wide as its columns, and rows are measured with the
+  padding of the whole table's width.
+- **A table's columns, as Chrome sizes them**: a percentage column doesn't widen the max-content a flex or grid item is
+  asked for, a fixed table of a percentage width has an unbounded max-content, `col` elements count in a collapsed
+  table's grid, and a spanning cell's minimum grows fixed columns.
+- **Rows with no cells, and hidden columns**: an empty grid's sections share the height less the spacing, and a column
+  that shows nothing stands at the table's top.
+- **Percentage heights in a cell**: in a table of a stated height, a scrolling box of one is measured as its minimum and
+  then takes its share of the row. A replaced element gives a cell no baseline.
+- **Two of flexbox's sizes**: a column item with a ratio takes no width from a stretch that isn't definite, and a column
+  item's `min-height: fit-content` is its content's.
+- **A row item with percentage padding or margins** is measured for its base against the container's width
+  so they count in it.
+- **A captioned table as a flex item** counts its captions on top of a stated `height`, which is its
   grid's alone.
 - **`FlexboxComputer.determineContainerMainSize`**, sizes an auto-height column from its items'
   clamped flex bases, automatic minimum included, where the room is definite. Its min-content and max-content sizes

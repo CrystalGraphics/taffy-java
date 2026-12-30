@@ -123,7 +123,8 @@ final class TableComputer {
         int spaced = 0;
         for (Column column : columns) if (!column.mergeable) spaced++;
 
-        // A grid with no cells has no spacing either
+        // A grid with no cells has no spacing either, though its sections still share the height less the spacing
+        float sectionSpacing = spacingY;
         if (columns.isEmpty()) spacingX = spacingY = 0f;
         float undistributable = edgeX + (spaced + 1) * spacingX;
         float gridMin = 0f, gridMax = 0f, percentEstimate = 0f, others = 0f, percentSum = 0f;
@@ -140,7 +141,8 @@ final class TableComputer {
         }
         percentSum = Math.min(percentSum, 100f);
         // CrystalGUI: nor does a percentage pull the max-content a flex or grid container asks of its item, as in Chrome
-        boolean item = inputs.availableSpace().width.isMaxContent() && flexOrGridItem(node);
+        boolean item = inputs.availableSpace().width.isMaxContent() && (style.getSize().width.isAuto() || style.getSize().width.isMaxContent())
+                && flexOrGridItem(node);
         if (percentSum > 0f && !item && (inputs.availableSpace().width.isDefinite() || !inAutoCell(node))) {
             if (others != 0f) gridMax = Math.max(gridMax, percentSum == 100f ? 1_000_000f : 100f / (100f - percentSum) * others);
             gridMax = Math.max(gridMax, percentEstimate);
@@ -148,6 +150,8 @@ final class TableComputer {
         gridMax = Math.max(gridMin, gridMax);
         gridMin += undistributable;
         gridMax += undistributable;
+        // CrystalGUI: a fixed table of a percentage width wants all it can get, as in Chrome
+        if (fixed && style.getSize().width.isPercent()) gridMax = Math.max(gridMax, 1_000_000f);
 
         float captionMin = 0f;
         for (NodeId caption : grid.captions) {
@@ -192,7 +196,7 @@ final class TableComputer {
 
         float gridInner = Math.max(0f, width - edgeX);
         for (Section section : grid.sections) {
-            rowHeights(section, columns, sizes, spacingX, spacingY, gridInner);
+            rowHeights(section, columns, sizes, spacingX, spacingY, gridInner, !style.getSize().height.isAuto());
         }
         // Collapsed columns: the rows are as tall as if they were there, then the table loses their width and spacing
         float lost = 0f;
@@ -239,7 +243,7 @@ final class TableComputer {
         for (Section section : grid.sections) rowsHeight += section.height;
         float spaces = grid.sections.isEmpty() ? 0f : (spaced(grid.sections) + 1) * spacingY;
         if (!Float.isNaN(cssHeight) && cssHeight - edgeY > rowsHeight + spaces) {
-            distributeToSections(spacingY, cssHeight - edgeY, grid.sections);
+            distributeToSections(sectionSpacing, cssHeight - edgeY, grid.sections);
             rowsHeight = 0f;
             for (Section section : grid.sections) rowsHeight += section.height;
         }
@@ -543,6 +547,10 @@ final class TableComputer {
             rows += section.rows.size();
             for (Row row : section.rows) for (Cell cell : row.cells) columns = Math.max(columns, cell.column + 1);
         }
+        // Columns no cell reaches are still in the grid, and the table's edge is beyond them
+        int declared = 0;
+        for (NodeId node : grid.columnNodes) declared += span(node);
+        columns = Math.max(columns, declared);
         if (rows == 0 || columns == 0) return FloatRect.zero();
         Lines lines = new Lines(rows, columns);
         int at = 0;
@@ -702,7 +710,7 @@ final class TableComputer {
                 for (Column column : columns) if (Float.isNaN(column.percent)) column.percent = share(surplus, column.max, others, open);
             }
         }
-        float[] sizes = distributeAuto(min, columns, wants.constrained);
+        float[] sizes = distributeAuto(min, columns, true);
         for (int i = 0; i < sizes.length; i++) columns.get(i).min = Math.max(columns.get(i).min, sizes[i]);
         sizes = distributeAuto(max, columns, wants.constrained);
         for (int i = 0; i < sizes.length; i++) {
@@ -744,15 +752,34 @@ final class TableComputer {
         return column;
     }
 
+    /** The height a cell states, where a picture in it takes a percentage of that; NaN otherwise. */
+    private float percentBase(NodeId cell) {
+        TaffyDimension height = tree.getStyle(cell).getSize().height;
+        if (!height.isLength()) return Float.NaN;
+        for (NodeId child : tree.getChildren(cell)) {
+            TaffyStyle style = tree.getStyle(child);
+            if (style.itemIsReplaced
+                    && (style.getSize().height.isPercent() || style.getMaxSize().height.isPercent())) return height.getValue();
+        }
+        return Float.NaN;
+    }
+
     private Column constraint(Cell cell, boolean fixed) {
         float minContent = 0f, maxContent = 0f;
         TaffyStyle style = cell.own == null ? null : tree.getStyle(cell.own);
         float edges = style == null ? 0f : horizontalEdges(style);
         for (NodeId node : cell.nodes) {
-            FloatSize unknown = FloatSize.of(Float.NaN, Float.NaN);
+            // A picture takes its percentage of a cell's stated height, and its width from that, as in Chrome
+            float tall = node.equals(cell.own) ? percentBase(node) : Float.NaN;
+            FloatSize unknown = FloatSize.of(Float.NaN, tall);
             SizingMode mode = sizing(cell, node);
             minContent = Math.max(minContent, measure(node, unknown, unknown, AvailableSpace.minContent(), AvailableSpace.maxContent(), mode).width);
             maxContent = Math.max(maxContent, measure(node, unknown, unknown, AvailableSpace.maxContent(), AvailableSpace.maxContent(), mode).width);
+        }
+        if (style != null && cell.nodes.contains(cell.own)) {
+            float length = calcLength(style.getPadding().left) + calcLength(style.getPadding().right);
+            minContent += length;
+            maxContent += length;
         }
         Column column = new Column();
         float size = Float.NaN, min = Float.NaN, max = Float.NaN;
@@ -963,7 +990,10 @@ final class TableComputer {
      */
     private float firstBaseline(NodeId node) {
         List<NodeId> children = tree.getChildren(node);
-        if (children.isEmpty()) return tree.getMeasureFunc(node) == null ? Float.NaN : UNKNOWN;
+        // A replaced element is measured too, and has no line in it
+        if (children.isEmpty()) {
+            return tree.getMeasureFunc(node) == null || tree.getStyle(node).itemIsReplaced ? Float.NaN : UNKNOWN;
+        }
         TaffyDisplay display = tree.getStyle(node).getDisplay();
         for (NodeId child : children) {
             TaffyStyle style = tree.getStyle(child);
@@ -1017,7 +1047,39 @@ final class TableComputer {
         return ascent + descent;
     }
 
-    private void rowHeights(Section section, List<Column> columns, float[] sizes, float spacingX, float spacingY, float tableWidth) {
+    /**
+     * Whether {@code node} is a scrolling box of a percentage height, which a row is measured with as its minimum only,
+     * as in Chrome: what it holds scrolls in whatever height the row gives.
+     */
+    private boolean scrollsByPercent(NodeId node) {
+        TaffyStyle style = tree.getStyle(node);
+        return style.getSize().height.isPercent() && (style.getOverflow().x.isScrollContainer()
+                || style.getOverflow().y.isScrollContainer());
+    }
+
+    private float leastHeight(NodeId node) {
+        return Math.max(0f, or(resolve(tree.getStyle(node).getMinSize().height, Float.NaN), 0f));
+    }
+
+    /** How much of a cell's measured height its {@link #scrollsByPercent} children account for. */
+    private float scrolledByPercent(NodeId cell, float width) {
+        float over = 0f;
+        for (NodeId child : tree.getChildren(cell)) {
+            if (!scrollsByPercent(child)) continue;
+            float height = measure(child, FloatSize.of(Float.NaN, Float.NaN), FloatSize.of(width, Float.NaN),
+                    AvailableSpace.definite(width), AvailableSpace.maxContent(), SizingMode.INHERENT_SIZE).height;
+            over += Math.max(0f, height - leastHeight(child));
+        }
+        return over;
+    }
+
+    /** Two margins meeting: the larger of those that push apart, less the larger of those that pull together. */
+    private static float collapsed(float above, float below) {
+        return Math.max(Math.max(above, 0f), Math.max(below, 0f)) + Math.min(Math.min(above, 0f), Math.min(below, 0f));
+    }
+
+    private void rowHeights(Section section, List<Column> columns, float[] sizes, float spacingX, float spacingY, float tableWidth,
+                            boolean tableTall) {
         float total = 0f;
         List<Tall> spanning = new ArrayList<>();
         for (int r = 0; r < section.rows.size(); r++) {
@@ -1033,13 +1095,24 @@ final class TableComputer {
             height = Math.max(height, alignBaselines(row, columns, sizes, spacingX, tableWidth));
             for (int i = 0; i < row.cells.size(); i++) {
                 Cell cell = row.cells.get(i);
-                float content = 0f, width = width(cell, columns, sizes, spacingX);
+                float content = 0f, below = 0f, width = width(cell, columns, sizes, spacingX);
                 for (NodeId node : cell.nodes) {
-                    content += measure(node, FloatSize.of(node.equals(cell.own) ? width : filled(node, width), Float.NaN),
-                            FloatSize.of(width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
+                    boolean padded = node.equals(cell.own) && percentPadding(tree.getStyle(node));
+                    boolean own = node.equals(cell.own);
+                    boolean restricted = tableTall || cell.own != null && tree.getStyle(cell.own).getSize().height.isLength();
+                    if (!own) {
+                        // Content with no cell of its own stands in one, where its margins count and meet as siblings' do
+                        FloatRect margin = margins(node, width);
+                        content += collapsed(below, margin.top);
+                        below = margin.bottom;
+                    }
+                    content += restricted && !own && scrollsByPercent(node) ? leastHeight(node) : measure(node,
+                            FloatSize.of(own ? width : filled(node, width), own ? percentBase(node) : Float.NaN),
+                            FloatSize.of(padded ? tableWidth : width, Float.NaN), AvailableSpace.definite(width), AvailableSpace.maxContent(),
                             sizing(cell, node)).height;
+                    if (restricted && own) content -= scrolledByPercent(node, width);
                 }
-                cell.contentHeight = content;
+                cell.contentHeight = content += below;
                 if (cell.rowSpan > 1) {
                     TaffyStyle of = tree.getStyle(cell.own);
                     if (of.getSize().height.isLength()) {
@@ -1272,7 +1345,7 @@ final class TableComputer {
                     float x = (row.node == null ? rowX : 0f) + start(cell, columns, offsets);
                     float cellWidth = width(cell, columns, sizes, spacingX);
                     float cellY = row.node == null ? rowY : 0f;
-                    float stacked = 0f;
+                    float stacked = 0f, below = 0f;
                     // CrystalGUI: as in Chrome, a cell with no width left ends the column before, without its spacing, and
                     // one that starts in a collapsed row has no height
                     if (cellWidth == 0f && cell.column > 0 && columns.get(cell.column).collapsed) x -= spacingX;
@@ -1285,10 +1358,23 @@ final class TableComputer {
                         float height = node.equals(cell.own) ? height(section, r, cell, spacingY) : cell.contentHeight;
                         FloatSize known = node.equals(cell.own) ? FloatSize.of(cellWidth, height)
                                 : FloatSize.of(filled(node, cellWidth), Float.NaN);
+                        // A scrolling box of a percentage height takes it of the row, in a table of a stated height
+                        if (!node.equals(cell.own) && scrollsByPercent(node) && !tree.getStyle(table).getSize().height.isAuto()) {
+                            float row0 = height(section, r, cell, spacingY);
+                            known = FloatSize.of(known.width, Math.max(leastHeight(node),
+                                    tree.getStyle(node).getSize().height.getValue() * row0));
+                        }
                         // Content with no cell of its own has no height to take a percentage of
-                        FloatSize within = FloatSize.of(cellWidth, node.equals(cell.own) ? height : Float.NaN);
+                        // A cell's own percentage padding is of the table inside its outer spacing
+                        boolean padded = node.equals(cell.own) && percentPadding(tree.getStyle(node));
+                        FloatSize within = FloatSize.of(padded ? rowWidth : cellWidth, node.equals(cell.own) ? height : Float.NaN);
                         // CrystalGUI: a cell is as tall as its rows even where its padding is taller, as a collapsed row's is
                         float shown = node.equals(cell.own) ? row.collapsed ? 0f : height : Float.NaN;
+                        if (!node.equals(cell.own)) {
+                            FloatRect margin = margins(node, cellWidth);
+                            stacked += collapsed(below, margin.top);
+                            below = margin.bottom;
+                        }
                         stacked += put(node, order++, x, cellY + stacked, known, within, shown).height;
                     }
                 }
@@ -1315,7 +1401,8 @@ final class TableComputer {
             float spanned = right - x;
             boolean shut = collapsed(node);
             // CrystalGUI: a column the table has no track for has no box, as in Chrome
-            set(node, order++, left + x, rowsTop, FloatSize.of(spanned, shut || column >= sizes.length ? 0f : columnsHeight));
+            // One that shows nothing stands at the table's top, outside its border and spacing
+            set(node, order++, left + x, shut || spanned == 0f ? top : rowsTop, FloatSize.of(spanned, shut || column >= sizes.length ? 0f : columnsHeight));
             int at = column;
             for (NodeId col : inner) {
                 Cell covers = new Cell();
@@ -1358,7 +1445,8 @@ final class TableComputer {
         LayoutOutput output = layout.performChildLayout(node, known, parent, space, SizingMode.INHERENT_SIZE, TaffyLine.FALSE);
         TaffyStyle style = tree.getStyle(node);
         float basis = Float.isNaN(parent.width) ? 0f : parent.width;
-        FloatSize size = Float.isNaN(shown) ? output.size() : FloatSize.of(output.size().width, shown);
+        // A cell is as wide as its columns, whatever its padding comes to
+        FloatSize size = Float.isNaN(shown) ? output.size() : FloatSize.of(known.width, shown);
         tree.setUnroundedLayout(node, new Layout(order, offset(style, x, y, parent), size, output.contentSize(),
                 FloatSize.zero(), Resolve.resolveRectOrZero(style.getBorder(), basis),
                 Resolve.resolveRectOrZero(style.getPadding(), basis), FloatRect.zero()));
@@ -1415,6 +1503,18 @@ final class TableComputer {
     private static float verticalEdges(TaffyStyle style, float basis) {
         FloatRect border = Resolve.resolveRectOrZero(style.getBorder(), basis), padding = Resolve.resolveRectOrZero(style.getPadding(), basis);
         return border.top + border.bottom + padding.top + padding.bottom;
+    }
+
+    private static boolean percentPadding(TaffyStyle style) {
+        TaffyRect<LengthPercentage> padding = style.getPadding();
+        return padding.left.isPercent() || padding.left.isCalc() || padding.right.isPercent() || padding.right.isCalc();
+    }
+
+    /** The length in a {@code calc()} padding with a percentage, which a measure with no width reads as nothing. */
+    private static float calcLength(LengthPercentage padding) {
+        if (!padding.isCalc()) return 0f;
+        CalcExpression calc = padding.getCalcExpression();
+        return calc.resolve(0f) == calc.resolve(100f) ? 0f : calc.resolve(0f);
     }
 
     private static float resolve(TaffyDimension dimension, float basis) {
