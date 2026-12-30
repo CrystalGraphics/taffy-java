@@ -976,7 +976,10 @@ final class TableComputer {
      */
     private float firstBaseline(NodeId node) {
         List<NodeId> children = tree.getChildren(node);
-        if (children.isEmpty()) return tree.getMeasureFunc(node) == null ? Float.NaN : UNKNOWN;
+        // A replaced element is measured too, and has no line in it
+        if (children.isEmpty()) {
+            return tree.getMeasureFunc(node) == null || tree.getStyle(node).itemIsReplaced ? Float.NaN : UNKNOWN;
+        }
         TaffyDisplay display = tree.getStyle(node).getDisplay();
         for (NodeId child : children) {
             TaffyStyle style = tree.getStyle(child);
