@@ -35,7 +35,7 @@ settings file or wrapper: it is a git submodule of
 ```bash
 git clone --recursive https://github.com/CrystalGraphics/CrystalGUI
 cd CrystalGUI
-./gradlew :taffy:test        # this module's regression tests
+python -I tools/quicktest/qt.py "dev.vfyjxf.taffy.*"   # this module's regression tests
 ```
 
 Upstream's own build, tests and `gentest` tooling are deliberately not carried here — that tooling
